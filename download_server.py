@@ -23,6 +23,7 @@ DOWNLOADS = {
     "DeluxeGuard-Android.apk",
     "deluxe-guard_1.3.0_amd64.deb",
     "deluxe-guard_1.3.1_amd64.deb",
+    "deluxe-guard_1.4.0_amd64.deb",
     "deluxe-guard-linux-x86_64.tar.gz",
     "SHA256SUMS",
 }

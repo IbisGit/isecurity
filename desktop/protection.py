@@ -7,10 +7,15 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
 import tempfile
+import time
+
+import scanner
+from desktop.core import file_stamp
 
 LINUX_LOCAL = {"ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "zfs", "exfat", "vfat", "ntfs", "ntfs3", "overlay"}
 
@@ -31,7 +36,7 @@ def scan_roots():
             if not separator or fs.split()[0] not in LINUX_LOCAL:
                 continue
             target = re.sub(r"\\([0-7]{3})", lambda value: chr(int(value[1], 8)), mount.split()[4])
-            if target != "/" and mount.split()[3] == "/":
+            if target != "/":
                 roots.append(Path(target))
     except OSError:
         if Path.home().stat().st_dev != Path("/").stat().st_dev:
@@ -39,7 +44,7 @@ def scan_roots():
     return list(dict.fromkeys(roots))
 
 
-def walk_files(roots, cancel, on_skip):
+def walk_files(roots, cancel, on_skip, excluded=()):
     visited_devices = set()
     for root in roots:
         if cancel.is_set():
@@ -55,7 +60,14 @@ def walk_files(roots, cancel, on_skip):
         pending = [root]
         while pending and not cancel.is_set():
             base = pending.pop()
+            if base in excluded:
+                continue
             try:
+                info = base.lstat()
+                if (info.st_dev != device or not stat.S_ISDIR(info.st_mode)
+                        or getattr(info, "st_file_attributes", 0) & 0x400):
+                    on_skip()
+                    continue
                 with os.scandir(base) as listing:
                     for entry in listing:
                         if cancel.is_set():
@@ -73,6 +85,85 @@ def walk_files(roots, cancel, on_skip):
                             yield Path(entry.path), info
             except OSError:
                 on_skip()
+
+
+def watch_device(directory, cancel, scan_record, report, roots=scan_roots, pause=60):
+    """Continuously scan new or modified readable files, using a local scan index."""
+    database = sqlite3.connect(directory / "protection.sqlite")
+    try:
+        database.execute("CREATE TABLE IF NOT EXISTS checked (path BLOB PRIMARY KEY, stamp TEXT, rules TEXT, last_seen INTEGER) WITHOUT ROWID")
+        sweep_after = 0.0
+        while not cancel.is_set():
+            try:
+                rules = repr(file_stamp(scanner.DATABASE.stat()))
+            except OSError:
+                report("status", "Waiting for scanner rules.")
+                cancel.wait(10)
+                continue
+            if not scanner.ready():
+                report("status", "Waiting for scanner rules.")
+                cancel.wait(10)
+                continue
+            checked = skipped = 0
+            generation = time.time_ns()
+            sweep = time.monotonic() >= sweep_after
+            last_report = 0.0
+            roots_to_watch = roots()
+            if not roots_to_watch:
+                report("status", "No accessible local drives found. Checking again shortly.")
+                cancel.wait(pause)
+                continue
+
+            def skip():
+                nonlocal skipped
+                skipped += 1
+
+            visited = 0
+            for path, info in walk_files(roots_to_watch, cancel, skip, (directory,)):
+                if info.st_size > scanner.MAX_FILE or info.st_nlink != 1:
+                    skipped += 1
+                    continue
+                key = os.fsencode(path)
+                stamp = repr(file_stamp(info))
+                row = database.execute("SELECT stamp, rules FROM checked WHERE path=?", (key,)).fetchone()
+                if row != (stamp, rules):
+                    if info.st_mtime > time.time() - 4:
+                        continue
+                    result = scan_record(path)
+                    if cancel.is_set():
+                        break
+                    if result["status"] in {"error", "partial"}:
+                        skipped += 1
+                        continue
+                    try:
+                        if file_stamp(path.lstat()) != file_stamp(info):
+                            continue
+                    except OSError:
+                        continue
+                    if result["status"] == "threat":
+                        report("detection", result)
+                    database.execute("INSERT INTO checked VALUES (?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,rules=excluded.rules,last_seen=excluded.last_seen", (key, stamp, rules, generation))
+                    checked += 1
+                    if checked % 16 == 0:
+                        cancel.wait(0.08)
+                elif sweep:
+                    database.execute("UPDATE checked SET last_seen=? WHERE path=?", (generation, key))
+                visited += 1
+                if visited % 256 == 0:
+                    database.commit()
+                    if time.monotonic() - last_report >= 2:
+                        report("status", f"Checking local drives · {checked:,} files scanned this pass")
+                        last_report = time.monotonic()
+                    cancel.wait(0.025)
+            if not cancel.is_set():
+                if sweep:
+                    database.execute("DELETE FROM checked WHERE last_seen < ?", (generation,))
+                    sweep_after = time.monotonic() + 86400
+                report("status", f"Watching local drives · last pass: {checked:,} scanned, {skipped:,} skipped")
+            database.commit()
+            cancel.wait(pause)
+    finally:
+        database.close()
 
 
 def startup_command():

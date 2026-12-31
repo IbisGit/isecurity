@@ -19,7 +19,7 @@ from desktop.core import (
     CHECKLIST, EMAIL, DownloadMonitor, Storage, data_folder, digest_matches, file_stamp,
     quarantine, regular, scan_file,
 )
-from desktop.protection import claim_instance, game_priority, scan_roots, set_startup, vpn_control, vpn_profiles, vpn_state, walk_files
+from desktop.protection import claim_instance, game_priority, scan_roots, set_startup, vpn_control, vpn_profiles, vpn_state, walk_files, watch_device
 from setup_scanner import build_database
 
 BG, NAV, CARD, EDGE = "#0b1118", "#101923", "#141f2a", "#243545"
@@ -43,6 +43,13 @@ class DeluxeGuard:
         self.busy = False
         self.engine = scanner.ready()
         self.monitor = None
+        self.monitor_job = None
+        self.monitor_results = Queue()
+        self.device_results = Queue()
+        self.device_stop = None
+        self.device_thread = None
+        self.device_retry = 0
+        self.device_status = tk.StringVar(value="24/7 Security is off.")
         self.account = None
         self.create_account = False
         self.last_ping = []
@@ -84,6 +91,7 @@ class DeluxeGuard:
             folder = Path(self.store.data["folder"])
             if folder.is_dir():
                 self.monitor = DownloadMonitor(folder)
+        self.sync_device_watch()
         self.render()
         self.window.after(120, self.drain_results)
         self.window.after(2600, self.poll_monitor)
@@ -171,7 +179,7 @@ class DeluxeGuard:
         for index, (label, value) in enumerate((
             ("Files scanned", str(self.store.data.get("total", len(history)))),
             ("Awaiting review", str(len(pending))),
-            ("Download monitor", "On" if self.monitor else "Off"),
+            ("24/7 Security", "On" if self.device_thread and self.device_thread.is_alive() and not self.device_stop.is_set() else "Off"),
         )):
             stats.columnconfigure(index, weight=1, uniform="stats")
             tile = tk.Frame(stats, bg=CARD, highlightbackground=EDGE, highlightthickness=1, padx=13, pady=11)
@@ -255,13 +263,14 @@ class DeluxeGuard:
 
     def protection_view(self):
         active = bool(self.store.data.get("always_on"))
-        description = "Starts at sign-in and keeps watching your selected download folder while you stay signed in."
-        panel = self.panel("Continuous download protection", description)
-        self.text(panel, "● On" if active and self.engine and self.monitor else "● Setup needed" if active else "● Off",
-                  color=GREEN if active and self.engine and self.monitor else MUTED, bold=True).pack(anchor="w", pady=(8, 0))
+        description = "Continuously scans accessible files across local drives and checks new or changed files on later passes. Starts at sign-in."
+        panel = self.panel("Whole-device protection", description)
+        tk.Label(panel, textvariable=self.device_status, font=(FONT, 10, "bold"), fg=GREEN if active else MUTED,
+                 bg=CARD, anchor="w", wraplength=560, justify="left").pack(fill="x", pady=(8, 0))
         row = self.controls(panel)
         self.action(row, "Turn off 24/7 Security" if active else "Turn on 24/7 Security", self.toggle_always_on, True)
-        self.action(row, "Choose downloads folder", self.choose_folder)
+        if active and not self.engine:
+            self.action(row, "Set up scanner", self.update_rules)
         if active:
             self.action(row, "Quit Deluxe Guard", self.confirm_quit)
         schedule = self.panel("Scheduled scans", "Run a whole PC scan while Deluxe Guard is open. Overdue scans resume when you reopen it.")
@@ -296,22 +305,72 @@ class DeluxeGuard:
 
     def toggle_always_on(self):
         enabled = not self.store.data.get("always_on")
-        if enabled and not self.monitor:
-            self.choose_folder()
-            if not self.monitor:
-                return
         try:
             set_startup(enabled)
             self.store.data["always_on"] = enabled
-            if not enabled:
-                self.monitor = None
-                self.store.data["monitor"] = False
             self.store.save()
         except (OSError, ValueError) as error:
             self.message.set(str(error))
             return
-        self.message.set("24/7 Security is enabled for this sign-in." if enabled else "24/7 Security is off.")
+        self.device_retry = 0
+        self.sync_device_watch()
+        self.message.set("24/7 Security enabled." if enabled else "24/7 Security is off.")
         self.render()
+        if enabled and not self.engine and not self.busy:
+            self.update_rules()
+
+    def sync_device_watch(self):
+        if not self.store.data.get("always_on"):
+            if self.device_stop:
+                self.device_stop.set()
+            self.device_status.set("24/7 Security is off.")
+            return
+        if not self.engine:
+            self.device_status.set("Set up the scanner to begin whole-device protection.")
+            return
+        if self.device_thread and self.device_thread.is_alive():
+            return
+        if time.monotonic() < self.device_retry:
+            return
+        stop = Event()
+        self.device_stop = stop
+        self.device_status.set("Starting a scan across accessible local drives…")
+
+        def report(kind, value):
+            self.device_results.put((stop, kind, value))
+
+        def work():
+            try:
+                watch_device(self.store.directory.resolve(), stop, self.scan_record, report)
+            except Exception as error:
+                report("error", str(error))
+
+        self.device_thread = Thread(target=work, daemon=True)
+        self.device_thread.start()
+
+    def drain_device_watch(self):
+        detections = []
+        for _ in range(40):
+            try:
+                stop, kind, value = self.device_results.get_nowait()
+            except Empty:
+                break
+            if stop is not self.device_stop or stop.is_set():
+                continue
+            if kind == "status":
+                self.device_status.set(value)
+            elif kind == "error":
+                self.device_retry = time.monotonic() + 60
+                self.device_status.set(f"Protection paused. Retrying in one minute. {value}")
+            else:
+                detections.append(value)
+        if detections:
+            known = {(entry["path"], entry.get("digest")) for entry in self.store.data["history"]
+                     if entry["status"] == "threat"}
+            new = [entry for entry in detections if (entry["path"], entry.get("digest")) not in known]
+            if new:
+                self.record_scans(new)
+
 
     def close_window(self):
         if self.store.data.get("always_on"):
@@ -320,7 +379,7 @@ class DeluxeGuard:
         self.window.destroy()
 
     def confirm_quit(self):
-        if messagebox.askyesno("Pause protection?", "Download monitoring stops until Deluxe Guard opens again.", parent=self.window):
+        if messagebox.askyesno("Pause protection?", "Background protection pauses until Deluxe Guard opens again.", parent=self.window):
             self.window.destroy()
 
     def refresh_vpns(self):
@@ -480,7 +539,7 @@ class DeluxeGuard:
                 self.text(panel, f"Quick Connect: {quick}", 9, GREEN).pack(anchor="w", pady=(6, 0))
 
     def cleanup_view(self):
-        storage = self.panel("Free up space", "Review browser caches and supported per-user temporary files older than seven days. Close browsers or apps that may be using those files before cleaning.")
+        storage = self.panel("Free up space", "Preview browser caches and supported temporary files at least one day old. Close open browsers before clearing their caches.")
         try:
             free = shutil.disk_usage(Path.home()).free
             self.text(storage, f"{cleanup.describe_size(free)} free on your home drive", 11, GREEN, bold=True).pack(anchor="w", pady=(8, 0))
@@ -497,7 +556,7 @@ class DeluxeGuard:
             group[0] += 1
             group[1] += entry.bytes
         if not groups:
-            self.panel("No eligible files", "There are no older cache files in the supported locations.")
+            self.panel("No eligible files", "No removable caches or temporary files were found in supported locations. Temporary files must be at least one day old.")
             return
         panel = self.panel("Choose categories", "The amount shown is an estimate." + (" This preview reached its file limit. Preview again after cleanup." if capped else ""))
         controls = {}
@@ -507,7 +566,7 @@ class DeluxeGuard:
             tk.Checkbutton(panel, text=f"{category} · {count:,} files · {cleanup.describe_size(size)}",
                            variable=checked, bg=CARD, fg=FG, selectcolor=NAV,
                            activebackground=CARD, activeforeground=FG, font=(FONT, 10)).pack(anchor="w", pady=(5, 0))
-        self.action(self.controls(panel), "Review removal…",
+        self.action(self.controls(panel), "Clear selected files…",
                     lambda: self.run_cleanup([entry for entry in candidates if controls[entry.category].get()]), True)
 
     def preview_cleanup(self):
@@ -518,6 +577,10 @@ class DeluxeGuard:
             self.message.set("Cleanup preview ready.")
             if self.page == "Storage Cleanup":
                 self.render()
+        if self.busy:
+            self.cleanup_summary.set("Another task is finishing. Try the preview again shortly.")
+            return
+        self.cleanup_summary.set("Looking for browser caches and temporary files…")
         self.start_job(cleanup.preview, done, "Checking supported cache locations…")
 
     def run_cleanup(self, candidates):
@@ -525,7 +588,7 @@ class DeluxeGuard:
             self.message.set("Select at least one category.")
             return
         amount = cleanup.describe_size(sum(entry.bytes for entry in candidates))
-        if not messagebox.askyesno("Remove old cache files?",
+        if not messagebox.askyesno("Clear selected files?",
                                   f"Permanently remove up to {len(candidates):,} files, estimated at {amount}?",
                                   parent=self.window):
             return
@@ -728,6 +791,16 @@ class DeluxeGuard:
 
     def drain_results(self):
         self.drain_full_scan()
+        self.drain_device_watch()
+        try:
+            monitor, records, monitor_error = self.monitor_results.get_nowait()
+        except Empty:
+            pass
+        else:
+            if records:
+                self.record_scans(records, announce=any(record["status"] == "quarantined" for record in records))
+            if monitor_error and monitor is self.monitor:
+                self.message.set(f"Download folder monitoring paused: {monitor_error}")
         if self.show_request and self.show_request.exists():
             stamp = self.show_request.stat().st_mtime_ns
             if stamp != self.show_stamp:
@@ -752,6 +825,7 @@ class DeluxeGuard:
     def update_rules(self):
         def done(_result):
             self.engine = scanner.ready()
+            self.sync_device_watch()
             self.message.set("Scanner rules updated." if self.engine else "Scanner rules could not be loaded.")
             self.render()
         self.start_job(lambda: build_database(scanner.DATABASE), done, "Downloading and compiling scanner rules…")
@@ -781,7 +855,7 @@ class DeluxeGuard:
         return {**result, "name": original_name, "path": str(path),
                 "date": datetime.now().isoformat(timespec="seconds")}
 
-    def record_scans(self, records):
+    def record_scans(self, records, announce=True):
         if not records:
             self.message.set("Monitoring downloads.")
             return
@@ -791,7 +865,8 @@ class DeluxeGuard:
                                       if index < 120 or entry["status"] in {"threat", "quarantined"}]
         self.store.save()
         detections = sum(record["status"] in {"threat", "quarantined"} for record in records)
-        self.message.set(f"Scanned {len(records)} files. {detections} detections.")
+        if announce:
+            self.message.set(f"Scanned {len(records)} files. {detections} detections.")
         if self.page in {"Overview", "Malware Scanner", "Quarantine"}:
             self.render()
 
@@ -809,9 +884,6 @@ class DeluxeGuard:
                 self.update_rules()
 
     def toggle_monitor(self):
-        if self.store.data.get("always_on") and self.monitor:
-            self.toggle_always_on()
-            return
         self.monitor = None if self.monitor else DownloadMonitor(Path(self.store.data["folder"]))
         self.store.data["monitor"] = bool(self.monitor)
         self.store.save()
@@ -819,17 +891,23 @@ class DeluxeGuard:
         self.render()
 
     def poll_monitor(self):
+        self.sync_device_watch()
         monitor = self.monitor
-        if self.engine and monitor and not self.busy:
+        if self.engine and monitor and (self.monitor_job is None or not self.monitor_job.is_alive()):
             def work():
                 records = []
-                for path, stamp in monitor.candidates():
-                    if self.monitor is not monitor:
-                        break
-                    records.append(self.scan_record(path, stamp))
-                    monitor.checked[path] = stamp
-                return records
-            self.start_job(work, self.record_scans, "Checking downloads…")
+                try:
+                    for path, stamp in monitor.candidates():
+                        if self.monitor is not monitor:
+                            break
+                        records.append(self.scan_record(path, stamp))
+                        monitor.checked[path] = stamp
+                except OSError as error:
+                    self.monitor_results.put((monitor, records, str(error)))
+                else:
+                    self.monitor_results.put((monitor, records, None))
+            self.monitor_job = Thread(target=work, daemon=True)
+            self.monitor_job.start()
         self.window.after(3200, self.poll_monitor)
 
     def delete_entry(self, entry):
