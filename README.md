@@ -50,4 +50,6 @@ The earlier browser dashboard and Linux command-line companion remain available 
 
 ## Product references
 
-[AVG Antivirus](https://www.avg.com/en-us/free-antivirus-download) documents malware-protection features. [Proton VPN connection profiles](https://protonvpn.com/support/connection-profiles) informed the saved Quick Connect workflow. [GearUP](https://www.gearupbooster.com/) describes gaming network metrics such as latency, instability, and loss. Deluxe Guard compares selected TCP endpoints and can apply Windows QoS; GearUP uses its own routing service.
+- Public malware scanning and protection features informed the scan scheduling work. [AVG Antivirus](https://www.avg.com/en-us/free-antivirus-download)
+- Saved connection profiles informed the Quick Connect workflow. [Proton VPN connection profiles](https://protonvpn.com/support/connection-profiles)
+- Gaming latency and connection stability informed the endpoint comparison. Deluxe Guard uses direct TCP measurements and Windows QoS. [GearUP](https://www.gearupbooster.com/)
