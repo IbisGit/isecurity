@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Deluxe Guard
+Comment=Scan downloads for malware
+Exec=/opt/deluxe-guard/deluxe-guard
+Icon=security-high
+Terminal=false
+Categories=Utility;Security;

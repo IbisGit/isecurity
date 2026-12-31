@@ -1,0 +1,83 @@
+name: Desktop installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pyinstaller==6.19.0
+      - run: sh packaging/build_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: release/*
+
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -Path .runtime -ItemType Directory -Force | Out-Null
+          $url = 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only.tar.gz'
+          Invoke-WebRequest -Uri $url -OutFile .runtime/windows-python.tar.gz
+          python -m pip download --only-binary=:all: --dest .runtime -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheel = (Get-ChildItem .runtime/yara_python-*.whl).FullName
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $nsis)) {
+            choco install nsis --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          python packaging/build_windows.py .runtime/windows-python.tar.gz $wheel --makensis $nsis
+      - name: Verify installed Windows runtime
+        shell: pwsh
+        run: |
+          $process = Start-Process release/DeluxeGuard-Setup-x64.exe -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          $install = "$env:LOCALAPPDATA\Programs\Deluxe Guard"
+          & "$install\python\python.exe" "$install\app\desktop_app.py" --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$install\python\python.exe" -c "import tkinter, yara; root = tkinter.Tk(); root.destroy()"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: release/DeluxeGuard-Setup-x64.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" release/* --verify-tag --generate-notes
+          fi

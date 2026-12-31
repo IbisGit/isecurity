@@ -1,4 +1,4 @@
-@font-face{font-family:Phosphor;src:url(/assets/phosphor.woff2) format("woff2");font-display:block}
+@font-face{font-family:Phosphor;src:url(./phosphor.woff2) format("woff2");font-display:block}
 .ph{font-family:Phosphor!important;font-style:normal;font-weight:normal;line-height:1}
 .ph.ph-shield-check:before {
   content: "\e40c";

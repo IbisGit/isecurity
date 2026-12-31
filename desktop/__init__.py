@@ -1,0 +1,1 @@
+"""Deluxe Guard desktop application."""
