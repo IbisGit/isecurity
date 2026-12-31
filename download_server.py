@@ -21,7 +21,7 @@ DOWNLOADS = {
     "DeluxeGuard-macOS-x86_64.dmg",
     "DeluxeGuard-macOS-x86_64.zip",
     "DeluxeGuard-Android.apk",
-    "deluxe-guard_1.1.0_amd64.deb",
+    "deluxe-guard_1.2.0_amd64.deb",
     "deluxe-guard-linux-x86_64.tar.gz",
     "SHA256SUMS",
 }

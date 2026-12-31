@@ -4,6 +4,7 @@ from pathlib import Path
 import os
 from queue import Empty, Queue
 import socket
+import shutil
 from statistics import median
 import subprocess
 import sys
@@ -13,16 +14,18 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import scanner
+from desktop import cleanup
 from desktop.core import (
     CHECKLIST, EMAIL, DownloadMonitor, Storage, data_folder, digest_matches, file_stamp,
     quarantine, regular, scan_file,
 )
-from desktop.protection import claim_instance, game_priority, scan_roots, set_startup, vpn_control, vpn_profiles, walk_files
+from desktop.protection import claim_instance, game_priority, scan_roots, set_startup, vpn_control, vpn_profiles, vpn_state, walk_files
 from setup_scanner import build_database
 
 BG, NAV, CARD, EDGE = "#0b1118", "#101923", "#141f2a", "#243545"
 FG, MUTED, GREEN, RED = "#eef5fa", "#9aabbb", "#54e5a5", "#ffadb5"
-PAGES = ("Overview", "24/7 Security", "Malware Scanner", "Quarantine", "Ping Booster", "Secure VPN", "Deluxe Main")
+PAGES = ("Overview", "24/7 Security", "Malware Scanner", "Quarantine", "Ping Booster", "Secure VPN", "Storage Cleanup", "Deluxe Main")
+SCAN_INTERVALS = {"Off": 0, "Daily": 86400, "Weekly": 604800}
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 
 
@@ -42,7 +45,11 @@ class DeluxeGuard:
         self.monitor = None
         self.account = None
         self.create_account = False
-        self.last_ping = None
+        self.last_ping = []
+        self.ping_targets = ("1.1.1.1", "", "443")
+        self.vpn_result = tk.StringVar(value="Use Check status to read the current connection.")
+        self.cleanup_result = None
+        self.cleanup_summary = tk.StringVar(value="Preview the space you can reclaim.")
         self.saved_vpns = None
         self.page = "Overview"
         self.message = tk.StringVar(value="Ready")
@@ -78,6 +85,7 @@ class DeluxeGuard:
         self.render()
         self.window.after(120, self.drain_results)
         self.window.after(2600, self.poll_monitor)
+        self.window.after(5000, self.tick_schedule)
         self.window.protocol("WM_DELETE_WINDOW", self.close_window)
 
     def styles(self):
@@ -130,7 +138,8 @@ class DeluxeGuard:
         self.text(self.content, self.page, 26, FG, BG, bold=True).pack(fill="x", pady=(0, 15))
         {
             "Overview": self.overview, "24/7 Security": self.protection_view, "Malware Scanner": self.scan_view, "Quarantine": self.quarantine_view,
-            "Ping Booster": self.ping_view, "Secure VPN": self.vpn_view, "Deluxe Main": self.account_view,
+            "Ping Booster": self.ping_view, "Secure VPN": self.vpn_view, "Storage Cleanup": self.cleanup_view,
+            "Deluxe Main": self.account_view,
         }[self.page]()
 
     def overview(self):
@@ -143,7 +152,10 @@ class DeluxeGuard:
         controls = self.controls(hero)
         self.action(controls, "Whole PC Scan", self.start_full_scan, True)
         self.action(controls, "24/7 Security", lambda: self.navigate("24/7 Security"))
-        self.action(controls, "Scan files", self.pick_files)
+        self.action(controls, "Storage Cleanup", lambda: self.navigate("Storage Cleanup"))
+        quick_vpn = self.store.data.get("quick_vpn")
+        if quick_vpn:
+            self.action(self.controls(hero), "Quick Connect VPN", lambda: self.change_vpn(quick_vpn, True))
         summary = tk.Label(hero, textvariable=self.full_summary, font=(FONT, 9), fg=MUTED, bg=CARD, anchor="w")
         summary.pack(fill="x", pady=(9, 0))
         if self.full_cancel is not None:
@@ -162,7 +174,7 @@ class DeluxeGuard:
             self.text(tile, value, 19, GREEN, bold=True).pack(fill="x")
         self.activity(history[:12], "Recent scans")
 
-    def start_full_scan(self):
+    def start_full_scan(self, scheduled=False):
         if self.full_cancel is not None:
             self.message.set("A whole PC scan is already running.")
             return
@@ -172,8 +184,13 @@ class DeluxeGuard:
             return
         cancel = Event()
         self.full_cancel = cancel
+        interval = SCAN_INTERVALS.get(self.store.data.get("scan_frequency"), 0)
+        if interval:
+            self.store.data["scan_next"] = time.time() + interval
+            self.store.save()
         self.full_summary.set("Scanning readable files on local disks…")
-        self.render()
+        if not scheduled or self.page == "Overview":
+            self.render()
 
         def work():
             scanned = skipped = detections = 0
@@ -241,7 +258,35 @@ class DeluxeGuard:
         self.action(row, "Choose downloads folder", self.choose_folder)
         if active:
             self.action(row, "Quit Deluxe Guard", self.confirm_quit)
-        self.vpn_view()
+        schedule = self.panel("Scheduled scans", "Run a whole PC scan while Deluxe Guard is open. Overdue scans resume when you reopen it.")
+        frequency = ttk.Combobox(schedule, values=list(SCAN_INTERVALS), state="readonly", width=12)
+        frequency.set(self.store.data.get("scan_frequency", "Off"))
+        frequency.pack(anchor="w", pady=(8, 0))
+        frequency.bind("<<ComboboxSelected>>", lambda _event: self.save_schedule(frequency.get()))
+        due = self.store.data.get("scan_next", 0)
+        if due:
+            when = datetime.fromtimestamp(due).strftime("%b %d at %H:%M")
+            self.text(schedule, f"Next scan: {when}", 9, MUTED).pack(anchor="w", pady=(5, 0))
+        row = self.controls(schedule)
+        quick = self.store.data.get("quick_vpn")
+        if quick:
+            self.action(row, "VPN on", lambda: self.change_vpn(quick, True))
+            self.action(row, "VPN off", lambda: self.change_vpn(quick, False))
+        self.action(row, "VPN controls", lambda: self.navigate("Secure VPN"))
+
+    def save_schedule(self, frequency):
+        interval = SCAN_INTERVALS[frequency]
+        self.store.data["scan_frequency"] = frequency
+        self.store.data["scan_next"] = time.time() + interval if interval else 0
+        self.store.save()
+        self.message.set("Scan schedule updated.")
+        self.render()
+
+    def tick_schedule(self):
+        due = self.store.data.get("scan_next", 0)
+        if self.engine and due and due <= time.time() and self.full_cancel is None and not self.busy:
+            self.start_full_scan(scheduled=True)
+        self.window.after(30_000, self.tick_schedule)
 
     def toggle_always_on(self):
         enabled = not self.store.data.get("always_on")
@@ -282,11 +327,28 @@ class DeluxeGuard:
 
     def change_vpn(self, name, enabled):
         name = name.strip()
-        def done(_result):
+        def done(state):
+            self.vpn_result.set(f"{name} · {state}")
             self.store.data["vpn_profile"] = name
             self.store.save()
             self.message.set("VPN connect command succeeded." if enabled else "VPN disconnect command succeeded.")
-        self.start_job(lambda: vpn_control(name, enabled), done, "Contacting the system VPN service…")
+        def work():
+            vpn_control(name, enabled)
+            try:
+                return vpn_state(name)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                return "Check connection in system settings."
+        self.start_job(work, done, "Contacting the system VPN service…")
+
+    def get_vpn_status(self, name):
+        self.start_job(lambda: vpn_state(name), lambda state: self.vpn_result.set(f"{name} · {state}"),
+                       "Checking VPN status…")
+
+    def save_quick_vpn(self, name):
+        self.store.data["quick_vpn"] = name
+        self.store.save()
+        self.message.set(f"Quick Connect set to {name}." if name else "Quick Connect cleared.")
+        self.render()
 
     def choose_game(self):
         game = filedialog.askopenfilename(parent=self.window, title="Choose a game executable",
@@ -362,15 +424,29 @@ class DeluxeGuard:
             self.action(row, "Choose game", self.choose_game)
             self.action(row, "Prioritize game", lambda: self.apply_game_priority(True), True)
             self.action(row, "Remove priority", lambda: self.apply_game_priority(False))
-        panel = self.panel("Latency test", "Measure five TCP connection times to port 443. Enter a host published by your game or an endpoint you want to compare.")
-        target = tk.Entry(panel, bg=NAV, fg=FG, insertbackground=FG, relief="flat", font=(FONT, 12), width=36)
-        target.insert(0, self.last_ping["host"] if self.last_ping else "1.1.1.1")
-        target.pack(anchor="w", ipady=6, pady=(13, 2))
-        self.action(self.controls(panel), "Run latency test", lambda: self.ping(target.get().strip()), True)
-        if self.last_ping:
-            result = self.last_ping
-            self.panel(f'{result["median"]} ms median', f'{result["count"]}/5 replies · {result["best"]} ms fastest' + (
-                f' · Previous {result["previous"]} ms' if result["previous"] is not None else ""))
+        panel = self.panel("Compare game endpoints", "Use hostnames or IPs published by your game. Each test sends five TCP connection attempts to the port you choose.")
+        form = tk.Frame(panel, bg=CARD)
+        form.pack(fill="x", pady=(10, 0))
+        inputs = []
+        for index, (label, width, value) in enumerate(zip(("Endpoint", "Compare with (optional)", "TCP port"), (21, 21, 6), self.ping_targets)):
+            field = tk.Frame(form, bg=CARD)
+            field.grid(row=0, column=index, sticky="w", padx=(0, 9))
+            self.text(field, label, 9, MUTED).pack(anchor="w")
+            entry = tk.Entry(field, bg=NAV, fg=FG, insertbackground=FG, relief="flat", width=width)
+            entry.insert(0, value)
+            entry.pack(ipady=5)
+            inputs.append(entry)
+        self.action(self.controls(panel), "Run endpoint test", lambda: self.ping(*(entry.get().strip() for entry in inputs)), True)
+        for result in self.last_ping:
+            if result["median"] is None:
+                self.panel(f'{result["host"]} · No replies', "Check the host and TCP port.")
+                continue
+            previous = result["previous"]
+            movement = f" · Previous median {previous} ms" if previous is not None else ""
+            variation = f' · {result["variation"]} ms variation' if result["variation"] is not None else ""
+            self.panel(f'{result["host"]} · {result["median"]} ms median',
+                       f'{result["count"]}/5 replies · {result["best"]} ms fastest' + variation + movement)
+
 
     def vpn_view(self):
         panel = self.panel("Secure VPN", "Choose a saved VPN. If you’re setting up a VPN for the first time, add your provider’s profile in system settings, then refresh the list.")
@@ -385,8 +461,77 @@ class DeluxeGuard:
         if profiles:
             self.action(row, "VPN on", lambda: self.change_vpn(profile.get(), True), True)
             self.action(row, "VPN off", lambda: self.change_vpn(profile.get(), False))
+            self.action(row, "Check status", lambda: self.get_vpn_status(profile.get()))
         self.action(row, "Open VPN settings", self.open_vpn, not profiles)
-        self.action(row, "Refresh profiles", self.refresh_vpns)
+        self.action(row, "Refresh", self.refresh_vpns)
+        tk.Label(panel, textvariable=self.vpn_result, font=(FONT, 9), bg=CARD, fg=MUTED, anchor="w").pack(fill="x", pady=(8, 0))
+        if profiles:
+            quick = self.store.data.get("quick_vpn")
+            actions = self.controls(panel)
+            self.action(actions, "Set Quick Connect", lambda: self.save_quick_vpn(profile.get()))
+            if quick:
+                self.action(actions, "Clear Quick Connect", lambda: self.save_quick_vpn(""))
+                self.text(panel, f"Quick Connect: {quick}", 9, GREEN).pack(anchor="w", pady=(6, 0))
+
+    def cleanup_view(self):
+        storage = self.panel("Free up space", "Review browser caches and supported per-user temporary files older than seven days. Close browsers or apps that may be using those files before cleaning.")
+        try:
+            free = shutil.disk_usage(Path.home()).free
+            self.text(storage, f"{cleanup.describe_size(free)} free on your home drive", 11, GREEN, bold=True).pack(anchor="w", pady=(8, 0))
+        except OSError:
+            pass
+        self.action(self.controls(storage), "Preview cleanup", self.preview_cleanup, True)
+        tk.Label(storage, textvariable=self.cleanup_summary, font=(FONT, 9), bg=CARD, fg=MUTED, anchor="w").pack(fill="x", pady=(8, 0))
+        if self.cleanup_result is None:
+            return
+        candidates, capped = self.cleanup_result
+        groups = {}
+        for entry in candidates:
+            group = groups.setdefault(entry.category, [0, 0])
+            group[0] += 1
+            group[1] += entry.bytes
+        if not groups:
+            self.panel("No eligible files", "There are no older cache files in the supported locations.")
+            return
+        panel = self.panel("Choose categories", "The amount shown is an estimate." + (" This preview reached its file limit. Preview again after cleanup." if capped else ""))
+        controls = {}
+        for category, (count, size) in groups.items():
+            checked = tk.BooleanVar(value=True)
+            controls[category] = checked
+            tk.Checkbutton(panel, text=f"{category} · {count:,} files · {cleanup.describe_size(size)}",
+                           variable=checked, bg=CARD, fg=FG, selectcolor=NAV,
+                           activebackground=CARD, activeforeground=FG, font=(FONT, 10)).pack(anchor="w", pady=(5, 0))
+        self.action(self.controls(panel), "Review removal…",
+                    lambda: self.run_cleanup([entry for entry in candidates if controls[entry.category].get()]), True)
+
+    def preview_cleanup(self):
+        def done(result):
+            self.cleanup_result = result
+            count = len(result[0])
+            self.cleanup_summary.set(f"{count:,} eligible files found.")
+            self.message.set("Cleanup preview ready.")
+            if self.page == "Storage Cleanup":
+                self.render()
+        self.start_job(cleanup.preview, done, "Checking supported cache locations…")
+
+    def run_cleanup(self, candidates):
+        if not candidates:
+            self.message.set("Select at least one category.")
+            return
+        amount = cleanup.describe_size(sum(entry.bytes for entry in candidates))
+        if not messagebox.askyesno("Remove old cache files?",
+                                  f"Permanently remove up to {len(candidates):,} files, estimated at {amount}?",
+                                  parent=self.window):
+            return
+        def done(result):
+            count, size, skipped = result
+            self.cleanup_result = None
+            self.cleanup_summary.set(f"{count:,} removed · {cleanup.describe_size(size)} estimated · {skipped:,} skipped")
+            self.message.set("Storage cleanup complete.")
+            if self.page == "Storage Cleanup":
+                self.render()
+        self.start_job(lambda: cleanup.remove(candidates), done, "Removing unchanged files from the preview…")
+
 
     def account_view(self):
         if self.account is None:
@@ -604,33 +749,52 @@ class DeluxeGuard:
             self.render()
         self.start_job(work, done, "Verifying the file before deletion…")
 
-    def ping(self, host):
-        if not host or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:" for character in host):
+    def ping(self, host, comparison="", port_text="443"):
+        hosts = list(dict.fromkeys([value for value in (host, comparison) if value]))
+        allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:"
+        if not host or any(len(value) > 253 or any(char not in allowed for char in value) for value in hosts):
             self.message.set("Enter a hostname or IP address.")
             return
+        if not port_text.isascii() or not port_text.isdigit() or len(port_text) > 5 or not 1 <= int(port_text) <= 65535:
+            self.message.set("Enter a TCP port from 1 to 65535.")
+            return
+
+        port = int(port_text)
+        previous = {item["host"]: item["median"] for item in self.last_ping if item["port"] == port}
         def work():
-            samples = []
-            addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-            family, socktype, protocol, _, address = addresses[0]
-            for _ in range(5):
+            results = []
+            for endpoint in hosts:
+                samples = []
                 try:
-                    with socket.socket(family, socktype, protocol) as connection:
-                        connection.settimeout(2)
-                        start = time.monotonic()
-                        connection.connect(address)
-                        samples.append(round((time.monotonic() - start) * 1000))
+                    address = socket.getaddrinfo(endpoint, port, type=socket.SOCK_STREAM)[0]
                 except OSError:
-                    continue
-            if not samples:
-                raise ValueError("No replies on TCP port 443.")
-            return {"host": host, "count": len(samples), "median": round(median(samples)), "best": min(samples),
-                    "previous": self.last_ping["median"] if self.last_ping and self.last_ping["host"] == host else None}
-        def done(result):
-            self.last_ping = result
-            self.message.set("Latency test complete.")
+                    address = None
+                if address:
+                    family, socktype, protocol, _, target = address
+                    for _ in range(5):
+                        try:
+                            with socket.socket(family, socktype, protocol) as connection:
+                                connection.settimeout(1.6)
+                                started = time.monotonic()
+                                connection.connect(target)
+                                samples.append((time.monotonic() - started) * 1000)
+                        except OSError:
+                            continue
+                deltas = [abs(current - prior) for prior, current in zip(samples, samples[1:])]
+                results.append({"host": endpoint, "port": port, "count": len(samples),
+                                "median": round(median(samples)) if samples else None,
+                                "best": round(min(samples)) if samples else None,
+                                "variation": round(sum(deltas) / len(deltas)) if deltas else None,
+                                "previous": previous.get(endpoint)})
+            return results
+        def done(results):
+            self.last_ping = results
+            self.ping_targets = (host, comparison, str(port))
+            self.message.set("Endpoint test complete.")
             if self.page == "Ping Booster":
                 self.render()
-        self.start_job(work, done, "Measuring latency…")
+        self.start_job(work, done, "Measuring endpoint latency…")
+
 
     def open_vpn(self):
         try:
@@ -646,7 +810,7 @@ class DeluxeGuard:
 
 def main():
     if "--version" in sys.argv:
-        print("Deluxe Guard 1.1.0")
+        print("Deluxe Guard 1.2.0")
         return
     directory = data_folder()
     session, request = claim_instance(directory)

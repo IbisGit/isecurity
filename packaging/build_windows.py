@@ -9,7 +9,7 @@ import tempfile
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("desktop_app.py", "scanner.py", "setup_scanner.py", "README.md", "desktop/__init__.py", "desktop/core.py", "desktop/protection.py")
+FILES = ("desktop_app.py", "scanner.py", "setup_scanner.py", "README.md", "desktop/__init__.py", "desktop/core.py", "desktop/protection.py", "desktop/cleanup.py")
 
 
 def main():

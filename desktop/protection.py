@@ -176,6 +176,26 @@ def vpn_control(profile, connect):
         command(["nmcli", "connection", "up" if connect else "down", "uuid", details[1]])
 
 
+def vpn_state(profile):
+    if not profile:
+        raise ValueError("Choose a saved VPN profile.")
+    if sys.platform == "win32":
+        return powershell(
+            "$v=Get-VpnConnection -Name $env:DELUXE_VPN -ErrorAction SilentlyContinue; if(!$v){$v=Get-VpnConnection -AllUserConnection -Name $env:DELUXE_VPN -ErrorAction SilentlyContinue}; if(!$v){throw 'VPN profile not found'}; $v.ConnectionStatus",
+            {"DELUXE_VPN": profile})
+    if sys.platform == "darwin":
+        output = command(["/usr/sbin/scutil", "--nc", "status", profile]).splitlines()
+        return output[0] if output else "Status unavailable"
+    if not shutil.which("nmcli"):
+        raise ValueError("Install NetworkManager or open the provider’s app.")
+    output = command(["nmcli", "-t", "-f", "TYPE,NAME", "connection", "show", "--active"])
+    for line in output.splitlines():
+        kind, _, name = line.partition(":")
+        if kind in {"vpn", "wireguard"} and re.sub(r"\\(.)", r"\1", name) == profile:
+            return "Connected"
+    return "Disconnected"
+
+
 def game_priority(executable, enabled):
     if sys.platform != "win32":
         raise ValueError("Per-app traffic priority is available for Windows executable files.")

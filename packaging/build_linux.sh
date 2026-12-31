@@ -16,7 +16,7 @@ cp -a "$app" "$work/deb/opt/deluxe-guard"
 install -m 644 packaging/deluxe-guard.desktop "$work/deb/usr/share/applications/deluxe-guard.desktop"
 cat > "$work/deb/DEBIAN/control" <<'CONTROL'
 Package: deluxe-guard
-Version: 1.1.0
+Version: 1.2.0
 Architecture: amd64
 Maintainer: Deluxe Guard contributors
 Depends: libc6, libx11-6, libxft2, libxext6, libxrender1, libfontconfig1
@@ -25,4 +25,4 @@ Priority: optional
 Description: On-device download and malware scanner
  Deluxe Guard scans local files and monitors downloads for known threats.
 CONTROL
-dpkg-deb --root-owner-group --build "$work/deb" release/deluxe-guard_1.1.0_amd64.deb
+dpkg-deb --root-owner-group --build "$work/deb" release/deluxe-guard_1.2.0_amd64.deb
