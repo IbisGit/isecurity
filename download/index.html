@@ -4,34 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1016">
-  <title>Download Deluxe Guard</title>
+  <meta name="description" content="Deluxe Guard checks downloads on your device and helps you review known threats before opening them.">
+  <title>Deluxe Guard — Scan before you open</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./assets/icons.css">
 </head>
 <body>
-  <header class="top"><a class="brand" href="./"><span class="mark"><i class="ph ph-shield-check" aria-hidden="true"></i></span>Deluxe<span>Guard</span></a><a class="top-link" href="#install">Installation</a></header>
+  <header class="top">
+    <a class="brand" href="./" aria-label="Deluxe Guard home"><span class="mark"><i class="ph ph-shield-check" aria-hidden="true"></i></span>Deluxe<span>Guard</span></a>
+    <nav class="top-nav" aria-label="Main navigation"><a class="top-link" href="./" aria-current="page">Overview</a><a class="button" href="./download.html"><i class="ph ph-download-simple" aria-hidden="true"></i>Downloads</a></nav>
+  </header>
   <main>
     <section class="hero">
       <div class="hero-copy">
-        <p class="platform">WINDOWS &amp; LINUX DESKTOP APP</p>
-        <h1>Download<br>Deluxe Guard</h1>
-        <p>Scan downloads for malware on your computer, quarantine detected files, and review them before removal.</p>
-        <div class="downloads">
-          <a class="button primary" href="./downloads/DeluxeGuard-Setup-x64.exe"><i class="ph ph-download-simple" aria-hidden="true"></i>Download for Windows</a>
-          <a class="button" href="./downloads/deluxe-guard_1.0.0_amd64.deb"><i class="ph ph-download-simple" aria-hidden="true"></i>Download for Linux</a>
-        </div>
-        <p class="release">Version 1.0.0 · Windows 10/11 x64 · Debian and Ubuntu x64</p>
+        <h1>Scan before<br>you open.</h1>
+        <p>Deluxe Guard checks downloads for known threats on your device and helps you remove files it flags.</p>
+        <div class="downloads"><a class="button primary" href="./download.html"><i class="ph ph-download-simple" aria-hidden="true"></i>Download Deluxe Guard</a><a class="button" href="#how-it-works">How it works</a></div>
+        <p class="release">Windows · macOS · Android · Linux</p>
       </div>
     </section>
-    <section class="install" id="install">
-      <h2>Install Deluxe Guard</h2>
+    <section class="install" id="how-it-works">
+      <h2>What Deluxe Guard does</h2>
       <div class="cards">
-        <article><span class="icon"><i class="ph ph-download-simple" aria-hidden="true"></i></span><h3>Windows</h3><p>Open the installer and launch Deluxe Guard from the Start menu. This build is unsigned, so Windows may display a publisher warning.</p></article>
-        <article><span class="icon"><i class="ph ph-file" aria-hidden="true"></i></span><h3>Linux</h3><p>Open the Debian package in your software installer, then launch Deluxe Guard from the app menu.</p><a href="./downloads/deluxe-guard-linux-x86_64.tar.gz">Download the portable Linux build</a></article>
-        <article><span class="icon"><i class="ph ph-scan" aria-hidden="true"></i></span><h3>First scan</h3><p>Open Malware Scanner, choose Set up scanner, then select the download folder you want Deluxe Guard to watch.</p></article>
+        <article><span class="icon"><i class="ph ph-scan" aria-hidden="true"></i></span><h3>Scan files on your device</h3><p>Choose a file and check it for known threats. The desktop app uses YARA rules, and the Android app looks for known file fingerprints.</p></article>
+        <article><span class="icon"><i class="ph ph-vault" aria-hidden="true"></i></span><h3>Review detections</h3><p>Desktop monitoring can quarantine flagged downloads. On Android, select an APK or share it with Deluxe Guard and review the result before deleting it.</p></article>
+        <article><span class="icon"><i class="ph ph-lightning" aria-hidden="true"></i></span><h3>Check your connection</h3><p>Measure latency with Ping Booster and open your device’s VPN settings to manage a profile from your provider.</p></article>
       </div>
+    </section>
+    <section class="install">
+      <h2>Choose the app for your device</h2>
+      <p class="section-copy">See which files to download and how to install them on Windows, Mac, Android, or Linux.</p>
+      <a class="button" href="./download.html">View platform downloads <i class="ph ph-arrow-right" aria-hidden="true"></i></a>
     </section>
   </main>
-  <footer>Deluxe Guard <span>Desktop security</span></footer>
+  <footer><span>Deluxe Guard</span><a href="https://github.com/IbisGit/isecurity">Source on GitHub</a></footer>
 </body>
 </html>

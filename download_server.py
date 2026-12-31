@@ -10,10 +10,19 @@ ROOT = Path(__file__).resolve().parent
 PAGES = {
     "/": ROOT / "download/index.html",
     "/index.html": ROOT / "download/index.html",
+    "/download.html": ROOT / "download/download.html",
     "/style.css": ROOT / "download/style.css",
 }
 ASSETS = {"hero.webp", "icons.css", "inter.woff2", "phosphor.woff2"}
-DOWNLOADS = {"DeluxeGuard-Setup-x64.exe", "deluxe-guard_1.0.0_amd64.deb", "deluxe-guard-linux-x86_64.tar.gz"}
+DOWNLOADS = {
+    "DeluxeGuard-Setup-x64.exe",
+    "DeluxeGuard-macOS-arm64.zip",
+    "DeluxeGuard-macOS-x86_64.zip",
+    "DeluxeGuard-Android.apk",
+    "deluxe-guard_1.0.0_amd64.deb",
+    "deluxe-guard-linux-x86_64.tar.gz",
+    "SHA256SUMS",
+}
 
 
 class Downloads(BaseHTTPRequestHandler):

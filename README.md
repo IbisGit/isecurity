@@ -4,12 +4,14 @@ Deluxe Guard is a desktop security app for Windows and Linux. It checks files us
 
 ## Install
 
-[Download the Windows and Linux installers](https://ibisgit.github.io/isecurity/).
+[Open the Deluxe Guard download page](https://ibisgit.github.io/isecurity/download.html).
 
 - **Windows 10/11 x64**. Run `DeluxeGuard-Setup-x64.exe` and open Deluxe Guard from the Start menu. This build is unsigned. Its installer adds or removes the app for the current user.
+- **macOS 15+**. Download the ZIP matching the Chip or Processor field in About This Mac. Extract the archive and move Deluxe Guard to Applications. The builds use ad-hoc signatures and are unnotarized.
+- **Android 8.0+**. Open `DeluxeGuard-Android.apk` and follow the install prompt. Select a file or share an APK to check its SHA-256 fingerprint against the bundled MVT Indicators reports. Android scanning covers files the user selects or shares. Removal depends on the file provider. The Android app also includes latency testing and access to system VPN settings.
 - **Linux x86-64**. Open `deluxe-guard_1.0.0_amd64.deb` with your Debian or Ubuntu package installer. To use the portable build, extract `deluxe-guard-linux-x86_64.tar.gz` and run the executable within its extracted folder.
 
-Open **Malware Scanner**, choose **Set up scanner**, and let the app download the signature database. Choose individual files or select a folder to monitor. The monitor checks completed top-level files in the selected folder while the app runs. The app records detections in **Quarantine** and, for monitored files, moves them into the folder’s private `.deluxe-quarantine` subdirectory when file permissions permit. File contents stay on your device. Scans cover up to 40 MiB per file and supported ZIP contents within resource limits.
+On desktop, open **Malware Scanner**, choose **Set up scanner**, and let the app download the signature database. Choose individual files or select a folder to monitor. The monitor checks completed top-level files in the selected folder while the app runs. The app records detections in **Quarantine** and, for monitored files, moves them into the folder’s private `.deluxe-quarantine` subdirectory when file permissions permit. File contents stay on your device. Scans cover up to 40 MiB per file and supported ZIP contents within resource limits.
 
 **Deluxe Main** accounts and linked email checklists are local to the installed app. They do not enable settings at external providers. **Ping Booster** measures TCP connection latency to the selected host. **Secure VPN** opens system VPN settings. Use a profile from a trusted provider.
 
@@ -28,7 +30,7 @@ On Windows, activate the virtual environment with `.venv\Scripts\Activate.ps1`.
 
 ## Build installers
 
-Install PyInstaller 6.19 and run `sh packaging/build_linux.sh` on Linux with `dpkg-deb` available. For Windows, `python packaging/build_windows.py PYTHON_ARCHIVE YARA_WHEEL` accepts the Windows x86-64 CPython standalone archive and Windows x86-64 CPython 3.12 YARA wheel. It uses NSIS and can run on either Linux or Windows. The GitHub Actions workflow builds packages and publishes them for version tags.
+Install PyInstaller 6.19 and run `sh packaging/build_linux.sh` on Linux with `dpkg-deb` available. For Windows, `python packaging/build_windows.py PYTHON_ARCHIVE YARA_WHEEL` accepts the Windows x86-64 CPython standalone archive and Windows x86-64 CPython 3.12 YARA wheel. It uses NSIS and can run on either Linux or Windows. The GitHub Actions workflows build the desktop packages and upload artifacts. For macOS, run `sh packaging/build_macos.sh` on the desired Mac architecture with PyInstaller 6.19 installed. For Android, set `ANDROID_SDK_ROOT`, install Android platform 35 and SDK Build Tools 35.0.0, and run `sh packaging/build_android.sh` with a JDK on your path. Keep the Android signing key and password in a private backup to sign future updates with the same key. The builder stores them in `.runtime/android-signing/` unless `DELUXE_ANDROID_SIGNING_DIR` is set.
 
 ## Run the download site
 
@@ -36,6 +38,6 @@ Place the built files in `release/` and run `python download_server.py`. Open th
 
 ## Sources
 
-The scanner uses [YARA](https://virustotal.github.io/yara/) and [YARA Forge core rules](https://github.com/YARAHQ/yara-forge). The download site uses Phosphor icons and Inter. Their licenses are in `web/assets`.
+The scanner uses [YARA](https://virustotal.github.io/yara/) and [YARA Forge core rules](https://github.com/YARAHQ/yara-forge). Android threat fingerprints are extracted from [MVT Indicators](https://github.com/mvt-project/mvt-indicators), with attribution bundled in the APK. The download site uses Phosphor icons and Inter. Their licenses are in `web/assets`.
 
 The earlier browser dashboard and Linux command-line companion remain available in the source tree. For the desktop installer download page, use `download_server.py`.
