@@ -38,8 +38,11 @@ def main():
         if not all((python / name).is_file() for name in ("pythonw.exe", "DLLs/_tkinter.pyd", "tcl/tcl8.6/init.tcl")):
             sys.exit("The Windows Python archive is missing the GUI runtime.")
         define = "/D" if sys.platform == "win32" else "-D"
-        subprocess.run([args.makensis, f"{define}PAYLOAD={payload}", f"{define}OUTPUT={output}",
-                        str(ROOT / "packaging/windows.nsi")], check=True)
+        subprocess.run([
+            args.makensis, f"{define}PYTHON_FILES={python / '*'}",
+            f"{define}APP_FILES={payload / 'app' / '*'}", f"{define}OUTPUT={output}",
+            str(ROOT / "packaging/windows.nsi"),
+        ], check=True)
 
 
 def include(name):

@@ -22,9 +22,9 @@ VIAddVersionKey "LegalCopyright" "Deluxe Guard contributors"
 
 Section "Deluxe Guard"
   SetOutPath "$INSTDIR\python"
-  File /r "${PAYLOAD}/python/*"
+  File /r "${PYTHON_FILES}"
   SetOutPath "$INSTDIR\app"
-  File /r "${PAYLOAD}/app/*"
+  File /r "${APP_FILES}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Deluxe Guard.lnk" "$INSTDIR\python\pythonw.exe" '"$INSTDIR\app\desktop_app.py"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeluxeGuard" "DisplayName" "Deluxe Guard"
