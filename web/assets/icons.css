@@ -1,0 +1,119 @@
+@font-face{font-family:Phosphor;src:url(/assets/phosphor.woff2) format("woff2");font-display:block}
+.ph{font-family:Phosphor!important;font-style:normal;font-weight:normal;line-height:1}
+.ph.ph-shield-check:before {
+  content: "\e40c";
+}
+.ph.ph-squares-four:before {
+  content: "\e464";
+}
+.ph.ph-scan:before {
+  content: "\ebb6";
+}
+.ph.ph-vault:before {
+  content: "\e76e";
+}
+.ph.ph-globe:before {
+  content: "\e288";
+}
+.ph.ph-lightning:before {
+  content: "\e2de";
+}
+.ph.ph-fingerprint:before {
+  content: "\e23e";
+}
+.ph.ph-user-circle:before {
+  content: "\e4c4";
+}
+.ph.ph-gear-six:before {
+  content: "\e272";
+}
+.ph.ph-question:before {
+  content: "\e3e8";
+}
+.ph.ph-arrow-up-right:before {
+  content: "\e092";
+}
+.ph.ph-user:before {
+  content: "\e4c2";
+}
+.ph.ph-caret-up-down:before {
+  content: "\e140";
+}
+.ph.ph-list:before {
+  content: "\e2f0";
+}
+.ph.ph-caret-right:before {
+  content: "\e13a";
+}
+.ph.ph-bell:before {
+  content: "\e0ce";
+}
+.ph.ph-caret-down:before {
+  content: "\e136";
+}
+.ph.ph-calendar:before {
+  content: "\e108";
+}
+.ph.ph-check-circle:before {
+  content: "\e184";
+}
+.ph.ph-download-simple:before {
+  content: "\e20c";
+}
+.ph.ph-arrow-right:before {
+  content: "\e06c";
+}
+.ph.ph-folder-open:before {
+  content: "\e256";
+}
+.ph.ph-clock:before {
+  content: "\e19a";
+}
+.ph.ph-file:before {
+  content: "\e230";
+}
+.ph.ph-shield-warning:before {
+  content: "\e412";
+}
+.ph.ph-shield:before {
+  content: "\e40a";
+}
+.ph.ph-warning-circle:before {
+  content: "\e4e2";
+}
+.ph.ph-x:before {
+  content: "\e4f6";
+}
+.ph.ph-lock:before {
+  content: "\e2fa";
+}
+.ph.ph-key:before {
+  content: "\e2d6";
+}
+.ph.ph-activity:before {
+  content: "\e000";
+}
+.ph.ph-arrows-clockwise:before {
+  content: "\e094";
+}
+.ph.ph-trash:before {
+  content: "\e4a6";
+}
+.ph.ph-upload-simple:before {
+  content: "\e4c0";
+}
+.ph.ph-plus:before {
+  content: "\e3d4";
+}
+.ph.ph-gauge:before {
+  content: "\e628";
+}
+.ph.ph-check:before {
+  content: "\e182";
+}
+.ph.ph-dots-three:before {
+  content: "\e1fe";
+}
+.ph.ph-cloud-slash:before {
+  content: "\e1b6";
+}

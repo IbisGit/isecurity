@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1016">
+  <title>Deluxe Guard — Security Dashboard</title>
+  <link rel="stylesheet" href="/assets/icons.css">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark"><i class="ph ph-shield-check"></i></span><span>Deluxe<span class="accent">Guard</span><small>SECURITY SUITE</small></span></a>
+    <nav aria-label="Main navigation">
+      <div class="section-label">WORKSPACE</div>
+      <a href="#overview" data-page="overview"><i class="ph ph-squares-four"></i>Overview</a>
+      <a href="#scanner" data-page="scanner"><i class="ph ph-scan"></i>Malware Scanner</a>
+      <a href="#quarantine" data-page="quarantine"><i class="ph ph-vault"></i>Quarantine<span class="nav-count" id="nav-count" hidden></span></a>
+      <div class="section-label">PROTECTION</div>
+      <a href="#vpn" data-page="vpn"><i class="ph ph-globe"></i>Secure VPN</a>
+      <a href="#ping" data-page="ping"><i class="ph ph-lightning"></i>Ping Booster</a>
+      <a href="#identity" data-page="identity"><i class="ph ph-fingerprint"></i>Identity Protection</a>
+      <div class="section-label">PREFERENCES</div>
+      <a href="#account" data-page="account"><i class="ph ph-user-circle"></i>Deluxe Account</a>
+      <a href="#settings" data-page="settings"><i class="ph ph-gear-six"></i>Settings</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <button class="support" data-action="help"><i class="ph ph-question"></i>Help &amp; Support<i class="ph ph-arrow-up-right"></i></button>
+      <button class="sidebar-account" data-action="account"><span class="avatar"><i class="ph ph-user"></i></span><span><strong id="side-name">Deluxe Main</strong><small id="side-email">Sign in to your account</small></span><i class="ph ph-caret-up-down"></i></button>
+    </div>
+  </aside>
+  <div class="layout">
+    <header class="topbar">
+      <button class="icon-btn menu-button" aria-label="Toggle navigation" data-action="menu"><i class="ph ph-list"></i></button>
+      <div class="breadcrumb"><i class="ph ph-shield-check"></i><span>Workspace</span><i class="ph ph-caret-right"></i><strong id="breadcrumb">Overview</strong></div>
+      <div class="top-actions">
+        <button class="icon-btn" aria-label="Notifications" data-action="notifications"><i class="ph ph-bell"></i></button>
+        <span class="top-divider"></span>
+        <button class="button top-account" data-action="account"><i class="ph ph-user-circle"></i><span id="top-name">Deluxe Main</span><i class="ph ph-caret-down"></i></button>
+      </div>
+    </header>
+    <main id="content"></main>
+  </div>
+  <input id="file-picker" type="file" multiple hidden>
+  <dialog id="dialog"><div id="dialog-content"></div></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
