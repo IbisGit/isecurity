@@ -8,8 +8,8 @@ work=$(mktemp -d "$PWD/.runtime/macos-package.XXXXXX")
   --osx-bundle-identifier org.isecurity.deluxeguard --distpath "$work/dist" \
   --workpath "$work/build" --specpath "$work" desktop_app.py
 app="$work/dist/Deluxe Guard.app"
-/usr/bin/plutil -replace CFBundleShortVersionString -string 1.3.0 "$app/Contents/Info.plist"
-/usr/bin/plutil -replace CFBundleVersion -string 4 "$app/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleShortVersionString -string 1.3.1 "$app/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleVersion -string 5 "$app/Contents/Info.plist"
 /usr/bin/codesign --force --sign - "$app"
 /usr/bin/codesign --verify --deep --strict "$app"
 "$app/Contents/MacOS/Deluxe Guard" --version

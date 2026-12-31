@@ -9,7 +9,7 @@ Deluxe Guard is a desktop security app for Windows and Linux. It checks files us
 - **Windows 10/11 x64**. Run `DeluxeGuard-Setup-x64.exe` and open Deluxe Guard from the Start menu. This build is unsigned. Its installer adds or removes the app for the current user.
 - **macOS 15+**. Download the DMG matching the Chip or Processor field in About This Mac. Open it and drag Deluxe Guard into Applications. The builds use ad-hoc signatures and are unnotarized.
 - **Android 8.0+**. Open `DeluxeGuard-Android.apk` and follow the install prompt. Select a file or share an APK to check its SHA-256 fingerprint against the bundled MVT Indicators reports. Android scanning covers files the user selects or shares. Removal depends on the file provider. The Android app also includes latency testing and access to system VPN settings.
-- **Linux x86-64**. Open `deluxe-guard_1.3.0_amd64.deb` with your Debian or Ubuntu package installer. To use the portable build, extract `deluxe-guard-linux-x86_64.tar.gz` and run the executable within its extracted folder.
+- **Linux x86-64**. Open `deluxe-guard_1.3.1_amd64.deb` with your Debian or Ubuntu package installer. To use the portable build, extract `deluxe-guard-linux-x86_64.tar.gz` and run the executable within its extracted folder.
 
 On desktop, open **Malware Scanner**, choose **Set up scanner**, and let the app download the signature database. Choose individual files or select a folder to monitor. The monitor checks completed top-level files in the selected folder while the app runs. The app records detections in **Quarantine** and, for monitored files, moves them into the folder’s private `.deluxe-quarantine` subdirectory when file permissions permit. File contents stay on your device. Scans cover up to 40 MiB per file and supported ZIP contents within resource limits.
 
@@ -23,7 +23,7 @@ Use **Whole PC Scan** on the Overview screen to check files from accessible loca
 
 ## Desktop updates
 
-Starting with version 1.3.0, Deluxe Guard checks for desktop releases while the app is open. It verifies the release signature and package checksum before staging an update, then waits for you to choose **Install update**. On macOS and Linux the update opens through the operating system’s usual package or file workflow. The portable Linux build opens the folder containing the verified archive.
+Starting with version 1.3, Deluxe Guard checks for desktop releases while the app is open. The main Overview screen also offers **Check for updates**. It verifies the release signature and package checksum before staging an update, then waits for you to choose **Install update**. On macOS and Linux the update opens through the operating system’s usual package or file workflow. The portable Linux build opens the folder containing the verified archive.
 
 Release maintainers build the five desktop packages, then run `python packaging/sign_updates.py PATH_TO_PRIVATE_RELEASE_KEY OUTPUT_DIRECTORY`. Publish that directory at `updates/` on GitHub Pages alongside the site. Keep the signing key in a private backup and out of Git. Apps pin the matching public key and refuse feeds signed by a different key.
 

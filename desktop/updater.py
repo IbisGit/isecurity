@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from desktop.update_key import RELEASE_PUBLIC_KEY
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 BASE_URL = "https://ibisgit.github.io/isecurity/updates/"
 MAX_MANIFEST = 64 * 1024
 MAX_PACKAGE = 256 * 1024 * 1024

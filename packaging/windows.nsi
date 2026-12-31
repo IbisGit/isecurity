@@ -6,10 +6,10 @@ InstallDir "$LOCALAPPDATA\Programs\Deluxe Guard"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
-VIProductVersion "1.3.0.0"
+VIProductVersion "1.3.1.0"
 VIAddVersionKey "ProductName" "Deluxe Guard"
 VIAddVersionKey "FileDescription" "Deluxe Guard desktop installer"
-VIAddVersionKey "FileVersion" "1.3.0"
+VIAddVersionKey "FileVersion" "1.3.1"
 VIAddVersionKey "CompanyName" "Deluxe Guard"
 VIAddVersionKey "LegalCopyright" "Deluxe Guard contributors"
 
@@ -28,7 +28,7 @@ Section "Deluxe Guard"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Deluxe Guard.lnk" "$INSTDIR\python\pythonw.exe" '"$INSTDIR\app\desktop_app.py"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeluxeGuard" "DisplayName" "Deluxe Guard"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeluxeGuard" "DisplayVersion" "1.3.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeluxeGuard" "DisplayVersion" "1.3.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeluxeGuard" "Publisher" "Deluxe Guard"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeluxeGuard" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeluxeGuard" "NoModify" 1

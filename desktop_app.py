@@ -156,9 +156,12 @@ class DeluxeGuard:
         self.action(controls, "Whole PC Scan", self.start_full_scan, True)
         self.action(controls, "24/7 Security", lambda: self.navigate("24/7 Security"))
         self.action(controls, "Storage Cleanup", lambda: self.navigate("Storage Cleanup"))
+        shortcuts = self.controls(hero)
+        self.action(shortcuts, "Update ready" if self.update_result else "Check for updates",
+                    self.open_updates_from_overview)
         quick_vpn = self.store.data.get("quick_vpn")
         if quick_vpn:
-            self.action(self.controls(hero), "Quick Connect VPN", lambda: self.change_vpn(quick_vpn, True))
+            self.action(shortcuts, "Quick Connect VPN", lambda: self.change_vpn(quick_vpn, True))
         summary = tk.Label(hero, textvariable=self.full_summary, font=(FONT, 9), fg=MUTED, bg=CARD, anchor="w")
         summary.pack(fill="x", pady=(9, 0))
         if self.full_cancel is not None:
@@ -536,6 +539,11 @@ class DeluxeGuard:
         self.start_job(lambda: cleanup.remove(candidates), done, "Removing unchanged files from the preview…")
 
 
+    def open_updates_from_overview(self):
+        self.navigate("Updates")
+        if not self.update_result:
+            self.check_updates()
+
     def updates_view(self):
         panel = self.panel(f"Deluxe Guard {updater.VERSION}",
                            "Automatic checks download verified desktop releases from Deluxe Guard. Install a ready release when convenient.")
@@ -589,7 +597,7 @@ class DeluxeGuard:
                 self.store.data["updates_next"] = time.time() + 86400
                 self.update_status.set("You’re up to date.")
             self.store.save()
-            if self.page == "Updates":
+            if self.page == "Updates" or (update and self.page == "Overview"):
                 self.render()
         self.start_job(work, done, "Checking for updates…")
 

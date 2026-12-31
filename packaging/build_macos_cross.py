@@ -62,8 +62,8 @@ def main():
                 "CFBundleInfoDictionaryVersion": "6.0",
                 "CFBundleName": "Deluxe Guard",
                 "CFBundlePackageType": "APPL",
-                "CFBundleShortVersionString": "1.3.0",
-                "CFBundleVersion": "4",
+                "CFBundleShortVersionString": "1.3.1",
+                "CFBundleVersion": "5",
                 "LSMinimumSystemVersion": "15.0",
                 "NSHighResolutionCapable": True,
             }, plist)
