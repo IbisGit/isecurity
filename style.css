@@ -34,3 +34,7 @@ footer{display:flex;justify-content:space-between;color:var(--muted);border-top:
 .cards.platforms{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.platforms article{padding:20px;display:flex;flex-direction:column;align-items:flex-start}.platforms h2{font-size:22px;letter-spacing:-.5px}.platforms .compatibility{font-size:12px;color:var(--green);margin:1px 0 7px}.platforms article p{max-width:460px;font-size:13px}.platform-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:14px}.platform-actions a.button{display:inline-flex;margin:0;color:var(--text)}.platform-actions a.primary{color:#082219}
 .icon.blue{color:#a1c4ff;background:#1d3553}.icon.amber{color:#ffd08a;background:#3b2f22}.icon.purple{color:#c1afff;background:#30264a}
 @media(max-width:700px){.cards.platforms{grid-template-columns:1fr}.page-intro{padding:27px 0 20px}.top-nav{gap:10px}.top-nav .top-link{display:none}}
+
+.overview-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:940px){.overview-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.overview-cards{grid-template-columns:1fr}}
