@@ -46,7 +46,12 @@ jobs:
             choco install nsis --no-progress -y
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          python packaging/build_windows.py .runtime/windows-python.tar.gz $wheel --makensis $nsis
+          $runtimeWheels = @()
+          Get-ChildItem .runtime/*.whl | Where-Object { $_.Name -notlike 'yara_python-*' } | ForEach-Object {
+            $runtimeWheels += '--runtime-wheel'
+            $runtimeWheels += $_.FullName
+          }
+          python packaging/build_windows.py .runtime/windows-python.tar.gz $wheel --makensis $nsis @runtimeWheels
       - name: Verify installed Windows runtime
         shell: pwsh
         run: |

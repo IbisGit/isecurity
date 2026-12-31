@@ -9,7 +9,7 @@ import tempfile
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("scanner.py", "setup_scanner.py", "desktop/__init__.py", "desktop/core.py", "desktop/protection.py", "desktop/cleanup.py")
+FILES = ("scanner.py", "setup_scanner.py", "desktop/__init__.py", "desktop/core.py", "desktop/protection.py", "desktop/cleanup.py", "desktop/updater.py", "desktop/update_key.py")
 
 
 def include(member):
@@ -26,6 +26,7 @@ def main():
     parser.add_argument("certifi_wheel", type=Path)
     parser.add_argument("--zig", default="zig")
     parser.add_argument("--codesign", default="rcodesign")
+    parser.add_argument("--runtime-wheel", type=Path, action="append", default=[])
     args = parser.parse_args()
     output = ROOT / "release" / f"DeluxeGuard-macOS-{args.arch}.zip"
     output.parent.mkdir(exist_ok=True)
@@ -42,7 +43,7 @@ def main():
             runtime.extractall(resources, members=(member for member in runtime if include(member)), filter="data")
         python_bin = resources / "python" / "bin" / "python3.12"
         site_packages = resources / "python" / "lib" / "python3.12" / "site-packages"
-        for wheel in (args.yara_wheel, args.certifi_wheel):
+        for wheel in (args.yara_wheel, args.certifi_wheel, *args.runtime_wheel):
             with ZipFile(wheel) as archive:
                 archive.extractall(site_packages)
         for filename in FILES:
@@ -61,8 +62,8 @@ def main():
                 "CFBundleInfoDictionaryVersion": "6.0",
                 "CFBundleName": "Deluxe Guard",
                 "CFBundlePackageType": "APPL",
-                "CFBundleShortVersionString": "1.2.0",
-                "CFBundleVersion": "3",
+                "CFBundleShortVersionString": "1.3.0",
+                "CFBundleVersion": "4",
                 "LSMinimumSystemVersion": "15.0",
                 "NSHighResolutionCapable": True,
             }, plist)

@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import scanner
-from desktop import cleanup
+from desktop import cleanup, updater
 from desktop.core import (
     CHECKLIST, EMAIL, DownloadMonitor, Storage, data_folder, digest_matches, file_stamp,
     quarantine, regular, scan_file,
@@ -24,7 +24,7 @@ from setup_scanner import build_database
 
 BG, NAV, CARD, EDGE = "#0b1118", "#101923", "#141f2a", "#243545"
 FG, MUTED, GREEN, RED = "#eef5fa", "#9aabbb", "#54e5a5", "#ffadb5"
-PAGES = ("Overview", "24/7 Security", "Malware Scanner", "Quarantine", "Ping Booster", "Secure VPN", "Storage Cleanup", "Deluxe Main")
+PAGES = ("Overview", "24/7 Security", "Malware Scanner", "Quarantine", "Ping Booster", "Secure VPN", "Storage Cleanup", "Updates", "Deluxe Main")
 SCAN_INTERVALS = {"Off": 0, "Daily": 86400, "Weekly": 604800}
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 
@@ -49,6 +49,8 @@ class DeluxeGuard:
         self.ping_targets = ("1.1.1.1", "", "443")
         self.vpn_result = tk.StringVar(value="Use Check status to read the current connection.")
         self.cleanup_result = None
+        self.update_result = None
+        self.update_status = tk.StringVar(value="Automatic checks run while Deluxe Guard is open.")
         self.cleanup_summary = tk.StringVar(value="Preview the space you can reclaim.")
         self.saved_vpns = None
         self.page = "Overview"
@@ -86,6 +88,7 @@ class DeluxeGuard:
         self.window.after(120, self.drain_results)
         self.window.after(2600, self.poll_monitor)
         self.window.after(5000, self.tick_schedule)
+        self.window.after(8500, self.tick_updates)
         self.window.protocol("WM_DELETE_WINDOW", self.close_window)
 
     def styles(self):
@@ -139,7 +142,7 @@ class DeluxeGuard:
         {
             "Overview": self.overview, "24/7 Security": self.protection_view, "Malware Scanner": self.scan_view, "Quarantine": self.quarantine_view,
             "Ping Booster": self.ping_view, "Secure VPN": self.vpn_view, "Storage Cleanup": self.cleanup_view,
-            "Deluxe Main": self.account_view,
+            "Updates": self.updates_view, "Deluxe Main": self.account_view,
         }[self.page]()
 
     def overview(self):
@@ -533,6 +536,94 @@ class DeluxeGuard:
         self.start_job(lambda: cleanup.remove(candidates), done, "Removing unchanged files from the preview…")
 
 
+    def updates_view(self):
+        panel = self.panel(f"Deluxe Guard {updater.VERSION}",
+                           "Automatic checks download verified desktop releases from Deluxe Guard. Install a ready release when convenient.")
+        automatic = tk.BooleanVar(value=self.store.data.get("automatic_updates", True))
+        tk.Checkbutton(panel, text="Check for and download updates automatically", variable=automatic,
+                       command=lambda: self.set_automatic_updates(automatic.get()), bg=CARD, fg=FG,
+                       selectcolor=NAV, activebackground=CARD, activeforeground=FG,
+                       font=(FONT, 10), anchor="w").pack(fill="x", pady=(10, 0))
+        tk.Label(panel, textvariable=self.update_status, font=(FONT, 9), bg=CARD, fg=MUTED,
+                 justify="left", anchor="w", wraplength=590).pack(fill="x", pady=(9, 0))
+        row = self.controls(panel)
+        self.action(row, "Check for updates", self.check_updates, self.update_result is None)
+        if self.update_result:
+            self.action(row, "Install update", self.install_update, True)
+
+    def set_automatic_updates(self, enabled):
+        self.store.data["automatic_updates"] = enabled
+        self.store.data["updates_next"] = 0
+        self.store.save()
+        self.update_status.set("Automatic updates are on." if enabled else "Automatic updates are off. You can still check manually.")
+
+    def tick_updates(self):
+        due = self.store.data.get("updates_next", 0)
+        if self.store.data.get("automatic_updates", True) and due <= time.time() and not self.busy and self.update_result is None:
+            self.check_updates()
+        self.window.after(30_000, self.tick_updates)
+
+    def check_updates(self):
+        if self.busy:
+            self.update_status.set("Deluxe Guard is busy. Try again after the current task finishes.")
+            return
+        self.update_status.set("Checking the official release feed…")
+        def work():
+            try:
+                return updater.check_and_stage(self.store.directory / "updates"), None
+            except (OSError, ValueError) as error:
+                return None, str(error)
+
+        def done(outcome):
+            update, error = outcome
+            if error:
+                self.store.data["updates_next"] = time.time() + 3600
+                self.update_status.set(f"Could not check for or download an update. {error}")
+            elif update:
+                self.update_result = update
+                self.store.data["updates_next"] = 0
+                self.update_status.set(f"Version {update[0].version} is verified and ready to install.")
+                self.message.set(f"Deluxe Guard {update[0].version} is ready. Open Updates to install it.")
+            else:
+                self.update_result = None
+                self.store.data["updates_next"] = time.time() + 86400
+                self.update_status.set("You’re up to date.")
+            self.store.save()
+            if self.page == "Updates":
+                self.render()
+        self.start_job(work, done, "Checking for updates…")
+
+    def install_update(self):
+        if not self.update_result:
+            return
+        if self.busy or self.full_cancel is not None:
+            self.update_status.set("Wait for the current scan or task to finish before installing.")
+            return
+        package, path = self.update_result
+        windows = package.platform == "windows-x64"
+        prompt = "Deluxe Guard will close and open Windows Setup." if windows else (
+            "The verified update folder will open. Extract the portable archive into the location you use for Deluxe Guard."
+            if package.platform == "linux-portable-x64" else
+            "Deluxe Guard will open the verified package. Follow your operating system’s installation steps.")
+        if not messagebox.askyesno(f"Install Deluxe Guard {package.version}?", prompt, parent=self.window):
+            return
+
+        def work():
+            try:
+                updater.open_installer(package, path)
+                return None
+            except (OSError, ValueError) as error:
+                return str(error)
+
+        def done(error):
+            if error:
+                self.update_status.set(error)
+            elif windows:
+                self.window.destroy()
+            else:
+                self.update_status.set(f"Opened the verified update at {path}.")
+        self.start_job(work, done, "Verifying the installer before opening…")
+
     def account_view(self):
         if self.account is None:
             panel = self.panel("Create your Deluxe Main account" if self.create_account else "Sign in to Deluxe Main",
@@ -810,7 +901,7 @@ class DeluxeGuard:
 
 def main():
     if "--version" in sys.argv:
-        print("Deluxe Guard 1.2.0")
+        print(f"Deluxe Guard {updater.VERSION}")
         return
     directory = data_folder()
     session, request = claim_instance(directory)

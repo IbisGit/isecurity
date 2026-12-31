@@ -9,7 +9,7 @@ import tempfile
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("desktop_app.py", "scanner.py", "setup_scanner.py", "README.md", "desktop/__init__.py", "desktop/core.py", "desktop/protection.py", "desktop/cleanup.py")
+FILES = ("desktop_app.py", "scanner.py", "setup_scanner.py", "README.md", "desktop/__init__.py", "desktop/core.py", "desktop/protection.py", "desktop/cleanup.py", "desktop/updater.py", "desktop/update_key.py")
 
 
 def main():
@@ -17,6 +17,7 @@ def main():
     parser.add_argument("python_archive", type=Path)
     parser.add_argument("yara_wheel", type=Path)
     parser.add_argument("--makensis", default="makensis")
+    parser.add_argument("--runtime-wheel", type=Path, action="append", default=[])
     args = parser.parse_args()
     runtime = ROOT / ".runtime"
     output = ROOT / "release" / "DeluxeGuard-Setup-x64.exe"
@@ -29,8 +30,9 @@ def main():
             members = [member for member in archive.getmembers() if include(member.name)]
             archive.extractall(payload, members=members, filter="data")
         python = payload / "python"
-        with ZipFile(args.yara_wheel) as wheel:
-            wheel.extractall(python / "Lib" / "site-packages")
+        for package in [args.yara_wheel, *args.runtime_wheel]:
+            with ZipFile(package) as wheel:
+                wheel.extractall(python / "Lib" / "site-packages")
         for name in FILES:
             destination = payload / "app" / name
             destination.parent.mkdir(parents=True, exist_ok=True)
