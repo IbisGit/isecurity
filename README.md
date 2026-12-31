@@ -4,6 +4,8 @@ Deluxe Guard is a desktop security app for Windows and Linux. It checks files us
 
 ## Install
 
+[Download the Windows and Linux installers](https://ibisgit.github.io/isecurity/).
+
 - **Windows 10/11 x64**. Run `DeluxeGuard-Setup-x64.exe` and open Deluxe Guard from the Start menu. This build is unsigned. Its installer adds or removes the app for the current user.
 - **Linux x86-64**. Open `deluxe-guard_1.0.0_amd64.deb` with your Debian or Ubuntu package installer. To use the portable build, extract `deluxe-guard-linux-x86_64.tar.gz` and run the executable within its extracted folder.
 
