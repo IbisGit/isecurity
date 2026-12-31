@@ -25,5 +25,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: deluxe-guard-${{ matrix.runner }}
-          path: release/DeluxeGuard-macOS-*.zip
+          path: release/DeluxeGuard-macOS-*.dmg
           if-no-files-found: error

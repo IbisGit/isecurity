@@ -7,13 +7,17 @@ Deluxe Guard is a desktop security app for Windows and Linux. It checks files us
 [Open the Deluxe Guard download page](https://ibisgit.github.io/isecurity/download.html).
 
 - **Windows 10/11 x64**. Run `DeluxeGuard-Setup-x64.exe` and open Deluxe Guard from the Start menu. This build is unsigned. Its installer adds or removes the app for the current user.
-- **macOS 15+**. Download the ZIP matching the Chip or Processor field in About This Mac. Extract the archive and move Deluxe Guard to Applications. The builds use ad-hoc signatures and are unnotarized.
+- **macOS 15+**. Download the DMG matching the Chip or Processor field in About This Mac. Open it and drag Deluxe Guard into Applications. The builds use ad-hoc signatures and are unnotarized.
 - **Android 8.0+**. Open `DeluxeGuard-Android.apk` and follow the install prompt. Select a file or share an APK to check its SHA-256 fingerprint against the bundled MVT Indicators reports. Android scanning covers files the user selects or shares. Removal depends on the file provider. The Android app also includes latency testing and access to system VPN settings.
-- **Linux x86-64**. Open `deluxe-guard_1.0.0_amd64.deb` with your Debian or Ubuntu package installer. To use the portable build, extract `deluxe-guard-linux-x86_64.tar.gz` and run the executable within its extracted folder.
+- **Linux x86-64**. Open `deluxe-guard_1.1.0_amd64.deb` with your Debian or Ubuntu package installer. To use the portable build, extract `deluxe-guard-linux-x86_64.tar.gz` and run the executable within its extracted folder.
 
 On desktop, open **Malware Scanner**, choose **Set up scanner**, and let the app download the signature database. Choose individual files or select a folder to monitor. The monitor checks completed top-level files in the selected folder while the app runs. The app records detections in **Quarantine** and, for monitored files, moves them into the folder’s private `.deluxe-quarantine` subdirectory when file permissions permit. File contents stay on your device. Scans cover up to 40 MiB per file and supported ZIP contents within resource limits.
 
-**Deluxe Main** accounts and linked email checklists are local to the installed app. They do not enable settings at external providers. **Ping Booster** measures TCP connection latency to the selected host. **Secure VPN** opens system VPN settings. Use a profile from a trusted provider.
+Use **Whole PC Scan** on the Overview screen to check files from accessible local volumes. The app skips links, inaccessible entries, quarantine folders, and files outside scanner limits. Scan results report what was checked and skipped. **24/7 Security** can start the app at sign-in and monitor the selected downloads folder while the session runs. Closing the window with this setting enabled minimizes it. Choose **Quit Deluxe Guard** to stop it during the current session.
+
+**Secure VPN** discovers saved profiles. Add one using your system’s VPN settings, refresh the list, then use VPN on or VPN off. Deluxe Guard does not supply a VPN service. On Windows **Ping Booster** can set an active-session QoS policy for a selected game executable when Windows grants permission. Its benefit depends on the device and network honoring DSCP. The latency tester compares TCP round trips to the hostname you enter.
+
+**Deluxe Main** accounts and linked email checklists are local to the installed app. They do not enable settings at external providers.
 
 ## Run from source
 
@@ -30,7 +34,7 @@ On Windows, activate the virtual environment with `.venv\Scripts\Activate.ps1`.
 
 ## Build installers
 
-Install PyInstaller 6.19 and run `sh packaging/build_linux.sh` on Linux with `dpkg-deb` available. For Windows, `python packaging/build_windows.py PYTHON_ARCHIVE YARA_WHEEL` accepts the Windows x86-64 CPython standalone archive and Windows x86-64 CPython 3.12 YARA wheel. It uses NSIS and can run on either Linux or Windows. The GitHub Actions workflows build the desktop packages and upload artifacts. For macOS, run `sh packaging/build_macos.sh` on the desired Mac architecture with PyInstaller 6.19 installed. `python packaging/build_macos_cross.py` can also create the macOS ZIPs on Linux using Zig, rcodesign, a matching standalone Python 3.12 archive, the target YARA wheel, and the certifi wheel. For Android, set `ANDROID_SDK_ROOT`, install Android platform 35 and SDK Build Tools 35.0.0, and run `sh packaging/build_android.sh` with a JDK on your path. Keep the Android signing key and password in a private backup to sign future updates with the same key. The builder stores them in `.runtime/android-signing/` unless `DELUXE_ANDROID_SIGNING_DIR` is set.
+Install PyInstaller 6.19 and run `sh packaging/build_linux.sh` on Linux with `dpkg-deb` available. For Windows, `python packaging/build_windows.py PYTHON_ARCHIVE YARA_WHEEL` accepts the Windows x86-64 CPython standalone archive and Windows x86-64 CPython 3.12 YARA wheel. It uses NSIS and can run on either Linux or Windows. The GitHub Actions workflows build the desktop packages and upload artifacts. For macOS, run `sh packaging/build_macos.sh` on the desired Mac architecture with PyInstaller 6.19 installed. `python packaging/build_macos_cross.py` can also create the macOS ZIPs on Linux using Zig, rcodesign, a matching standalone Python 3.12 archive, the target YARA wheel, and the certifi wheel. Then run `python packaging/build_macos_dmg.py ZIP` with `mkfs.hfsplus` from hfsprogs and the `hfsplus` and `dmg` executables from libdmg-hfsplus. For Android, set `ANDROID_SDK_ROOT`, install Android platform 35 and SDK Build Tools 35.0.0, and run `sh packaging/build_android.sh` with a JDK on your path. Keep the Android signing key and password in a private backup to sign future updates with the same key. The builder stores them in `.runtime/android-signing/` unless `DELUXE_ANDROID_SIGNING_DIR` is set.
 
 ## Run the download site
 

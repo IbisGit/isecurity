@@ -9,7 +9,7 @@ import tempfile
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("scanner.py", "setup_scanner.py", "desktop/__init__.py", "desktop/core.py")
+FILES = ("scanner.py", "setup_scanner.py", "desktop/__init__.py", "desktop/core.py", "desktop/protection.py")
 
 
 def include(member):
@@ -61,8 +61,8 @@ def main():
                 "CFBundleInfoDictionaryVersion": "6.0",
                 "CFBundleName": "Deluxe Guard",
                 "CFBundlePackageType": "APPL",
-                "CFBundleShortVersionString": "1.0.0",
-                "CFBundleVersion": "1",
+                "CFBundleShortVersionString": "1.1.0",
+                "CFBundleVersion": "2",
                 "LSMinimumSystemVersion": "15.0",
                 "NSHighResolutionCapable": True,
             }, plist)

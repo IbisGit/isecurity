@@ -7,7 +7,7 @@ import socket
 from statistics import median
 import subprocess
 import sys
-from threading import Thread
+from threading import Event, Thread
 import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -17,26 +17,33 @@ from desktop.core import (
     CHECKLIST, EMAIL, DownloadMonitor, Storage, data_folder, digest_matches, file_stamp,
     quarantine, regular, scan_file,
 )
+from desktop.protection import claim_instance, game_priority, scan_roots, set_startup, vpn_control, vpn_profiles, walk_files
 from setup_scanner import build_database
 
 BG, NAV, CARD, EDGE = "#0b1118", "#101923", "#141f2a", "#243545"
 FG, MUTED, GREEN, RED = "#eef5fa", "#9aabbb", "#54e5a5", "#ffadb5"
-PAGES = ("Overview", "Malware Scanner", "Quarantine", "Ping Booster", "Secure VPN", "Deluxe Main")
+PAGES = ("Overview", "24/7 Security", "Malware Scanner", "Quarantine", "Ping Booster", "Secure VPN", "Deluxe Main")
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 
 
 class DeluxeGuard:
-    def __init__(self, window, directory):
+    def __init__(self, window, directory, show_request=None):
         self.window = window
         self.store = Storage(directory)
         scanner.DATABASE = directory / "malware.yarc"
         self.results = Queue()
+        self.full_events = Queue()
+        self.full_cancel = None
+        self.full_summary = tk.StringVar(value="Check files across local disks.")
+        self.show_request = show_request
+        self.show_stamp = show_request.stat().st_mtime_ns if show_request and show_request.exists() else 0
         self.busy = False
         self.engine = scanner.ready()
         self.monitor = None
         self.account = None
         self.create_account = False
         self.last_ping = None
+        self.saved_vpns = None
         self.page = "Overview"
         self.message = tk.StringVar(value="Ready")
         window.title("Deluxe Guard")
@@ -71,6 +78,7 @@ class DeluxeGuard:
         self.render()
         self.window.after(120, self.drain_results)
         self.window.after(2600, self.poll_monitor)
+        self.window.protocol("WM_DELETE_WINDOW", self.close_window)
 
     def styles(self):
         style = ttk.Style()
@@ -111,6 +119,8 @@ class DeluxeGuard:
     def navigate(self, page):
         self.page = page
         self.render()
+        if page in {"24/7 Security", "Secure VPN"} and self.saved_vpns is None:
+            self.refresh_vpns()
 
     def render(self):
         for widget in self.content.winfo_children():
@@ -119,7 +129,7 @@ class DeluxeGuard:
             button.configure(bg="#194136" if page == self.page else NAV, fg=GREEN if page == self.page else MUTED)
         self.text(self.content, self.page, 26, FG, BG, bold=True).pack(fill="x", pady=(0, 15))
         {
-            "Overview": self.overview, "Malware Scanner": self.scan_view, "Quarantine": self.quarantine_view,
+            "Overview": self.overview, "24/7 Security": self.protection_view, "Malware Scanner": self.scan_view, "Quarantine": self.quarantine_view,
             "Ping Booster": self.ping_view, "Secure VPN": self.vpn_view, "Deluxe Main": self.account_view,
         }[self.page]()
 
@@ -131,8 +141,13 @@ class DeluxeGuard:
         self.text(hero, "●  Scanner ready" if self.engine else "●  Scanner setup needed",
                   color=GREEN if self.engine else "#ffd29a", bold=True).pack(anchor="w", pady=(13, 0))
         controls = self.controls(hero)
-        self.action(controls, "Scan files", self.pick_files, True)
-        self.action(controls, "Manage download monitor", lambda: self.navigate("Malware Scanner"))
+        self.action(controls, "Whole PC Scan", self.start_full_scan, True)
+        self.action(controls, "24/7 Security", lambda: self.navigate("24/7 Security"))
+        self.action(controls, "Scan files", self.pick_files)
+        summary = tk.Label(hero, textvariable=self.full_summary, font=(FONT, 9), fg=MUTED, bg=CARD, anchor="w")
+        summary.pack(fill="x", pady=(9, 0))
+        if self.full_cancel is not None:
+            self.action(controls, "Cancel scan", self.full_cancel.set)
         stats = tk.Frame(self.content, bg=BG)
         stats.pack(fill="x", pady=(2, 14))
         for index, (label, value) in enumerate((
@@ -146,6 +161,150 @@ class DeluxeGuard:
             self.text(tile, label, 9, MUTED).pack(fill="x")
             self.text(tile, value, 19, GREEN, bold=True).pack(fill="x")
         self.activity(history[:12], "Recent scans")
+
+    def start_full_scan(self):
+        if self.full_cancel is not None:
+            self.message.set("A whole PC scan is already running.")
+            return
+        if not self.engine:
+            self.message.set("Set up the scanner first, then select Whole PC Scan again.")
+            self.navigate("Malware Scanner")
+            return
+        cancel = Event()
+        self.full_cancel = cancel
+        self.full_summary.set("Scanning readable files on local disks…")
+        self.render()
+
+        def work():
+            scanned = skipped = detections = 0
+            next_update = 0.0
+
+            def skip():
+                nonlocal skipped
+                skipped += 1
+
+            try:
+                for path, info in walk_files(scan_roots(), cancel, skip):
+                    if info.st_size > scanner.MAX_FILE or info.st_nlink != 1:
+                        skipped += 1
+                    else:
+                        result = self.scan_record(path)
+                        if result["status"] in {"error", "partial"}:
+                            skipped += 1
+                        else:
+                            scanned += 1
+                        if result["status"] == "threat":
+                            detections += 1
+                            self.full_events.put(("detection", result))
+                    now = time.monotonic()
+                    if now >= next_update:
+                        self.full_events.put(("progress", (scanned, skipped, detections)))
+                        next_update = now + 0.45
+            except Exception as error:
+                self.full_events.put(("error", str(error)))
+            finally:
+                self.full_events.put(("done", (scanned, skipped, detections, cancel.is_set())))
+
+        Thread(target=work, daemon=True).start()
+
+    def drain_full_scan(self):
+        for _ in range(50):
+            try:
+                action, payload = self.full_events.get_nowait()
+            except Empty:
+                return
+            if action == "detection":
+                self.store.data["history"].insert(0, payload)
+                self.store.save()
+            elif action == "error":
+                self.message.set(payload)
+            else:
+                scanned, skipped, detections = payload[:3]
+                counts = f"{scanned:,} checked · {skipped:,} skipped or incomplete · {detections:,} detections"
+                self.full_summary.set(counts)
+                if action == "done":
+                    self.full_cancel = None
+                    self.store.data["total"] = self.store.data.get("total", 0) + scanned
+                    self.store.save()
+                    self.full_summary.set(("Scan stopped · " if payload[3] else "Scan ended · ") + counts)
+                    if self.page in {"Overview", "Quarantine"}:
+                        self.render()
+
+    def protection_view(self):
+        active = bool(self.store.data.get("always_on"))
+        description = "Starts at sign-in and keeps watching your selected download folder while you stay signed in."
+        panel = self.panel("Continuous download protection", description)
+        self.text(panel, "● On" if active and self.engine and self.monitor else "● Setup needed" if active else "● Off",
+                  color=GREEN if active and self.engine and self.monitor else MUTED, bold=True).pack(anchor="w", pady=(8, 0))
+        row = self.controls(panel)
+        self.action(row, "Turn off 24/7 Security" if active else "Turn on 24/7 Security", self.toggle_always_on, True)
+        self.action(row, "Choose downloads folder", self.choose_folder)
+        if active:
+            self.action(row, "Quit Deluxe Guard", self.confirm_quit)
+        self.vpn_view()
+
+    def toggle_always_on(self):
+        enabled = not self.store.data.get("always_on")
+        if enabled and not self.monitor:
+            self.choose_folder()
+            if not self.monitor:
+                return
+        try:
+            set_startup(enabled)
+            self.store.data["always_on"] = enabled
+            if not enabled:
+                self.monitor = None
+                self.store.data["monitor"] = False
+            self.store.save()
+        except (OSError, ValueError) as error:
+            self.message.set(str(error))
+            return
+        self.message.set("24/7 Security is enabled for this sign-in." if enabled else "24/7 Security is off.")
+        self.render()
+
+    def close_window(self):
+        if self.store.data.get("always_on"):
+            self.window.iconify()
+            return
+        self.window.destroy()
+
+    def confirm_quit(self):
+        if messagebox.askyesno("Pause protection?", "Download monitoring stops until Deluxe Guard opens again.", parent=self.window):
+            self.window.destroy()
+
+    def refresh_vpns(self):
+        def done(profiles):
+            self.saved_vpns = profiles
+            self.message.set(f"{len(profiles)} saved VPN profiles found.")
+            if self.page in {"24/7 Security", "Secure VPN"}:
+                self.render()
+        self.start_job(vpn_profiles, done, "Looking for saved VPN profiles…")
+
+    def change_vpn(self, name, enabled):
+        name = name.strip()
+        def done(_result):
+            self.store.data["vpn_profile"] = name
+            self.store.save()
+            self.message.set("VPN connect command succeeded." if enabled else "VPN disconnect command succeeded.")
+        self.start_job(lambda: vpn_control(name, enabled), done, "Contacting the system VPN service…")
+
+    def choose_game(self):
+        game = filedialog.askopenfilename(parent=self.window, title="Choose a game executable",
+                                         filetypes=[("Windows executable", "*.exe")])
+        if game:
+            self.store.data["game_executable"] = game
+            self.store.save()
+            self.render()
+
+    def apply_game_priority(self, enabled):
+        game = self.store.data.get("game_executable")
+        if not game:
+            self.message.set("Choose a game executable first.")
+            return
+        def done(_result):
+            self.message.set("Windows traffic priority applied for this session." if enabled else "Windows traffic priority removed.")
+        self.start_job(lambda: game_priority(game, enabled), done,
+                       "Updating Windows traffic policy. Administrator access may be required…")
 
     def activity(self, entries, label, removable=False):
         self.text(self.content, label, 13, FG, BG, bold=True).pack(fill="x", pady=(2, 7))
@@ -194,7 +353,16 @@ class DeluxeGuard:
         self.activity(pending, "Detections", removable=True)
 
     def ping_view(self):
-        panel = self.panel("Latency test", "Measure five TCP connection times to port 443 of a hostname. Retest after changing your network or VPN.")
+        if sys.platform == "win32":
+            profile = self.store.data.get("game_executable")
+            game = self.panel("Game traffic priority",
+                              "Select an installed game’s .exe. Windows marks its outbound traffic for priority where your network honors QoS. Administrator access may be required.")
+            self.text(game, Path(profile).name if profile else "No game selected", 10, GREEN).pack(anchor="w", pady=(8, 0))
+            row = self.controls(game)
+            self.action(row, "Choose game", self.choose_game)
+            self.action(row, "Prioritize game", lambda: self.apply_game_priority(True), True)
+            self.action(row, "Remove priority", lambda: self.apply_game_priority(False))
+        panel = self.panel("Latency test", "Measure five TCP connection times to port 443. Enter a host published by your game or an endpoint you want to compare.")
         target = tk.Entry(panel, bg=NAV, fg=FG, insertbackground=FG, relief="flat", font=(FONT, 12), width=36)
         target.insert(0, self.last_ping["host"] if self.last_ping else "1.1.1.1")
         target.pack(anchor="w", ipady=6, pady=(13, 2))
@@ -205,8 +373,20 @@ class DeluxeGuard:
                 f' · Previous {result["previous"]} ms' if result["previous"] is not None else ""))
 
     def vpn_view(self):
-        panel = self.panel("Secure VPN", "Connect a trusted provider’s VPN profile through your system settings. You can use Ping Booster to compare latency after connecting.")
-        self.action(self.controls(panel), "Open VPN settings", self.open_vpn, True)
+        panel = self.panel("Secure VPN", "Choose a saved VPN. If you’re setting up a VPN for the first time, add your provider’s profile in system settings, then refresh the list.")
+        profiles = self.saved_vpns or []
+        previous = self.store.data.get("vpn_profile")
+        chosen = previous if previous in profiles else profiles[0] if profiles else ""
+        self.text(panel, "VPN profile", 9, MUTED).pack(anchor="w", pady=(8, 1))
+        profile = ttk.Combobox(panel, values=profiles, state="readonly" if profiles else "disabled", width=35)
+        profile.set(chosen or ("No profiles found" if self.saved_vpns == [] else "Checking profiles"))
+        profile.pack(anchor="w")
+        row = self.controls(panel)
+        if profiles:
+            self.action(row, "VPN on", lambda: self.change_vpn(profile.get(), True), True)
+            self.action(row, "VPN off", lambda: self.change_vpn(profile.get(), False))
+        self.action(row, "Open VPN settings", self.open_vpn, not profiles)
+        self.action(row, "Refresh profiles", self.refresh_vpns)
 
     def account_view(self):
         if self.account is None:
@@ -303,6 +483,13 @@ class DeluxeGuard:
         Thread(target=run, daemon=True).start()
 
     def drain_results(self):
+        self.drain_full_scan()
+        if self.show_request and self.show_request.exists():
+            stamp = self.show_request.stat().st_mtime_ns
+            if stamp != self.show_stamp:
+                self.show_stamp = stamp
+                self.window.deiconify()
+                self.window.lift()
         try:
             done, result, error = self.results.get_nowait()
         except Empty:
@@ -378,6 +565,9 @@ class DeluxeGuard:
                 self.update_rules()
 
     def toggle_monitor(self):
+        if self.store.data.get("always_on") and self.monitor:
+            self.toggle_always_on()
+            return
         self.monitor = None if self.monitor else DownloadMonitor(Path(self.store.data["folder"]))
         self.store.data["monitor"] = bool(self.monitor)
         self.store.save()
@@ -456,11 +646,17 @@ class DeluxeGuard:
 
 def main():
     if "--version" in sys.argv:
-        print("Deluxe Guard 1.0.0")
+        print("Deluxe Guard 1.1.0")
+        return
+    directory = data_folder()
+    session, request = claim_instance(directory)
+    if session is None:
         return
     window = tk.Tk()
     try:
-        DeluxeGuard(window, data_folder())
+        DeluxeGuard(window, directory, request)
+        if "--minimized" in sys.argv:
+            window.after(90, window.iconify)
     except (OSError, ValueError) as error:
         messagebox.showerror("Deluxe Guard", str(error), parent=window)
         window.destroy()
