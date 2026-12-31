@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "mkdir -p build/site && cp download/index.html download/download.html download/style.css build/site/ && cp -R web/assets build/site/",
+  "outputDirectory": "build/site",
+  "redirects": [
+    {
+      "source": "/downloads/:file",
+      "destination": "https://ibisgit.github.io/isecurity/downloads/:file",
+      "permanent": false
+    }
+  ]
+}

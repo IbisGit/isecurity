@@ -48,6 +48,10 @@ Install PyInstaller 6.19 and run `sh packaging/build_linux.sh` on Linux with `dp
 
 Place the built files in `release/` and run `python download_server.py`. Open the server in a browser to download the installers. The download site serves the installers and static assets.
 
+## Vercel
+
+Import the GitHub repository in Vercel using the `main` branch and the repository root. Select the **Other** framework preset. The checked-in `vercel.json` builds the static product and download pages, including their fonts, artwork, and styles. Installer links direct visitors to the existing GitHub Pages downloads. The desktop app runs on the computer where it is installed.
+
 ## Sources
 
 The scanner uses [YARA](https://virustotal.github.io/yara/) and [YARA Forge core rules](https://github.com/YARAHQ/yara-forge). Android threat fingerprints are extracted from [MVT Indicators](https://github.com/mvt-project/mvt-indicators), with attribution bundled in the APK. The download site uses Phosphor icons and Inter. Their licenses are in `web/assets`.
