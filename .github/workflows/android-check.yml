@@ -1,0 +1,29 @@
+name: Android app check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build a test APK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sh packaging/build_android.sh
+      - name: Enable the emulator's KVM device
+        run: sudo chmod a+rw /dev/kvm
+      - name: Test the launch screen and navigation
+        uses: ReactiveCircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 tests/android_ui_smoke.py
