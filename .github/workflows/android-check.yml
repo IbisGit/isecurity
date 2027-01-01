@@ -12,9 +12,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Build a test APK
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdk="${ANDROID_HOME:-$RUNNER_TEMP/android-sdk}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
+            unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
+            mkdir -p "$sdk/cmdline-tools"
+            mv "$RUNNER_TEMP/android-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          fi
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          yes | "$manager" --sdk_root="$sdk" --licenses > /dev/null
+          "$manager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
           sh packaging/build_android.sh
       - name: Enable the emulator's KVM device
         run: sudo chmod a+rw /dev/kvm
